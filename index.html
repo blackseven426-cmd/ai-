@@ -12,7 +12,7 @@
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/cos-js-sdk-v5/dist/cos-js-sdk-v5.min.js"></script>
 <!-- ===== CSS ===== -->
-<link rel="stylesheet" href="assets/app.css?v=redesign-step4-stats">
+<link rel="stylesheet" href="assets/app.css?v=redesign-step4-merge">
 </head>
 <body>
 <div id="toast"></div>
@@ -35,8 +35,8 @@
   <div class="mbnav-inner">
     <button class="mbnav-btn active" id="mbnav-0" onclick="switchTab('overview',0);setMobileTab(0)"><span class="mbnav-icon">◈</span>总览</button>
     <button class="mbnav-btn" id="mbnav-1" onclick="switchTab('tasks',1);setMobileTab(1)"><span class="mbnav-icon">☰</span>看板</button>
-    <button class="mbnav-btn" id="mbnav-2" onclick="switchTab('credits',3);setMobileTab(2)"><span class="mbnav-icon">◎</span>积分</button>
-    <button class="mbnav-btn" id="mbnav-3" onclick="switchTab('ability',4);setMobileTab(3)" style="display:none"><span class="mbnav-icon">✦</span>成效</button>
+    <button class="mbnav-btn" id="mbnav-2" onclick="switchTab('credits',2);setMobileTab(2)"><span class="mbnav-icon">◎</span>积分</button>
+    <button class="mbnav-btn" id="mbnav-3" onclick="switchTab('ability',3);setMobileTab(3)" style="display:none"><span class="mbnav-icon">✦</span>成效</button>
   </div>
 </nav>
 
@@ -49,11 +49,10 @@
     <p class="nav-section-label">工作区</p>
     <button class="active" onclick="switchTab('overview',0)"><span class="nav-num">01</span>数据总览</button>
     <button onclick="switchTab('tasks',1)"><span class="nav-num">02</span>任务看板</button>
-    <button onclick="switchTab('assets',2)"><span class="nav-num">03</span>素材库</button>
-    <button onclick="switchTab('credits',3)"><span class="nav-num">04</span>积分管理</button>
-    <button id="score-nav-btn" onclick="switchTab('ability',4)" style="display:none"><span class="nav-num">05</span>成效分析</button>
+    <button onclick="switchTab('credits',2)"><span class="nav-num">03</span>积分管理</button>
+    <button id="score-nav-btn" onclick="switchTab('ability',3)" style="display:none"><span class="nav-num">04</span>成效分析</button>
     <p class="nav-section-label" id="nav-mgmt-label" style="display:none">管理</p>
-    <button id="oplog-nav-btn" onclick="switchTab('oplog',5)" style="display:none"><span class="nav-num">志</span>操作日志</button>
+    <button id="oplog-nav-btn" onclick="switchTab('oplog',4)" style="display:none"><span class="nav-num">志</span>操作日志</button>
   </div>
   <details class="notif-panel" id="notif-panel" style="display:none">
     <summary>
@@ -305,6 +304,15 @@
       <input class="fi" type="date" id="cost-date-end" onchange="setCostSpecificDate()" style="display:none;width:132px;padding:5px 10px;font-size:12px;border-radius:20px">
       <button onclick="syncAllStatCost()" style="padding:7px 14px;border-radius:20px;border:none;background:var(--orange);color:#fff;font-size:12px;font-weight:700;cursor:pointer;font-family:inherit">同步</button>
     </div>
+    <select id="task-sort" class="asset-sort-sel" onchange="setTaskSort(this.value)" title="排序">
+      <option value="latest">默认排序</option>
+      <option value="due-asc">截止 近→远</option>
+      <option value="due-desc">截止 远→近</option>
+      <option value="roi-desc">ROI 高→低</option>
+      <option value="roi-asc">ROI 低→高</option>
+      <option value="cost-desc">消耗 高→低</option>
+      <option value="pay-desc">成交 高→低</option>
+    </select>
     <button class="btn-new" id="new-task-btn" onclick="openNewTask()">+ 新建任务</button>
     <button id="batch-mode-btn" style="display:none;padding:8px 14px;border-radius:20px;border:1.5px solid var(--sep2);background:transparent;color:var(--t2);font-size:13px;font-weight:700;cursor:pointer;font-family:inherit;white-space:nowrap" onclick="toggleBatchMode()">☐ 多选</button>
     <button id="batch-edit-all-btn" style="display:none;padding:8px 14px;border-radius:20px;border:1.5px solid var(--orange);background:transparent;color:var(--orange);font-size:13px;font-weight:700;cursor:pointer;font-family:inherit;white-space:nowrap" onclick="openBatchEditModal('filtered')">✎ 批量改全部</button>
@@ -332,47 +340,6 @@
   </div>
   <div class="task-list" id="task-list"><div class="empty-state">加载中...</div></div>
   </section><!-- end bento-zone paper -->
-</div>
-
-<!-- ===== TAB: 素材库 ===== -->
-<div class="tab" id="tab-assets">
-  <section class="bento-zone paper">
-    <div class="zone-head">
-      <span class="kicker">03 素材与成片</span>
-    </div>
-    <div class="library">
-      <aside class="library-side">
-        <div class="library-side-title"><span>分类</span><b id="asset-total-count">0</b></div>
-        <button class="category on" data-asset-cat="all" onclick="setAssetCat('all')"><span>全部内容</span><b id="asset-count-all">0</b></button>
-        <button class="category" data-asset-cat="成片" onclick="setAssetCat('成片')"><span>成片</span><b id="asset-count-成片">0</b></button>
-        <button class="category" data-asset-cat="素材" onclick="setAssetCat('素材')"><span>素材</span><b id="asset-count-素材">0</b></button>
-        <div class="library-side-title" style="margin-top:18px"><span>平台</span><b></b></div>
-        <button class="category" data-asset-cat="即梦" onclick="setAssetCat('即梦')"><span>即梦</span><b id="asset-count-即梦">0</b></button>
-        <button class="category" data-asset-cat="云管家" onclick="setAssetCat('云管家')"><span>云管家</span><b id="asset-count-云管家">0</b></button>
-        <button class="category" data-asset-cat="tapnow" onclick="setAssetCat('tapnow')"><span>tapnow</span><b id="asset-count-tapnow">0</b></button>
-      </aside>
-      <div class="asset-main">
-        <div class="asset-toolbar">
-          <span class="asset-toolbar-label" id="asset-summary">共 0 条</span>
-          <div class="asset-sort-group">
-            <label class="asset-sort-label">排序</label>
-            <select id="asset-sort" class="asset-sort-sel" onchange="setAssetSort(this.value)">
-              <option value="latest">完成时间 新→旧</option>
-              <option value="roi-desc">ROI 高→低</option>
-              <option value="roi-asc">ROI 低→高</option>
-              <option value="cost-desc">消耗 高→低</option>
-              <option value="cost-asc">消耗 低→高</option>
-              <option value="pay-desc">成交 高→低</option>
-              <option value="pay-asc">成交 低→高</option>
-            </select>
-          </div>
-        </div>
-        <section class="asset-grid" id="asset-grid">
-          <div class="empty-state" style="grid-column:1/-1">加载中...</div>
-        </section>
-      </div>
-    </div>
-  </section>
 </div>
 
 <!-- ===== TAB: 积分 ===== -->
@@ -453,8 +420,8 @@
 <!-- ===== TAB: 评分 ===== -->
 <div class="tab" id="tab-score">
   <div class="perf-seg" style="margin-bottom:18px">
-    <button onclick="switchTab('ability',4)">能力画像</button>
-    <button class="on" onclick="switchTab('score',4)">人员评分</button>
+    <button onclick="switchTab('ability',3)">能力画像</button>
+    <button class="on" onclick="switchTab('score',3)">人员评分</button>
   </div>
   <div class="toolbar" style="margin-bottom:16px">
     <div class="chips">
@@ -499,8 +466,8 @@
 <!-- ===== TAB: 能力画像 ===== -->
 <div class="tab" id="tab-ability">
   <div class="perf-seg" style="margin-bottom:18px">
-    <button class="on" onclick="switchTab('ability',4)">能力画像</button>
-    <button onclick="switchTab('score',4)">人员评分</button>
+    <button class="on" onclick="switchTab('ability',3)">能力画像</button>
+    <button onclick="switchTab('score',3)">人员评分</button>
   </div>
   <div class="toolbar" style="margin-bottom:20px">
     <div class="kind-filter-chips" style="display:flex;gap:4px;flex-shrink:0">
