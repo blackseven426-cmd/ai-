@@ -12,7 +12,7 @@
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/cos-js-sdk-v5/dist/cos-js-sdk-v5.min.js"></script>
 <!-- ===== CSS ===== -->
-<link rel="stylesheet" href="assets/app.css?v=redesign-step1-fix5">
+<link rel="stylesheet" href="assets/app.css?v=redesign-step2">
 </head>
 <body>
 <div id="toast"></div>
@@ -97,62 +97,81 @@
   </div>
 
   <section class="overview-dashboard">
-    <div class="overview-money-strip">
-      <div class="ov-money-card" onclick="overviewGoTasks('all')" title="查看任务看板">
-        <span>消耗</span>
-        <strong id="ov-cost" class="ov-kpi-num">—</strong>
-        <small>与看板消耗口径一致</small>
+    <!-- Bento Zone 01: 经营概览 -->
+    <section class="bento-zone cream">
+      <div class="zone-head">
+        <div class="zone-head-left">
+          <span class="kicker">01 今日概览</span>
+          <h2>经营结果先看清，再进入任务处理</h2>
+        </div>
+        <p class="zone-desc">承接消耗、成交、ROI、任务量与逾期风险</p>
       </div>
-      <div class="ov-money-card" onclick="overviewGoTasks('done')" title="查看已完成任务">
-        <span>成交</span>
-        <strong id="ov-pay" class="ov-kpi-num">—</strong>
-        <small>同步已完成任务成交</small>
+      <div class="overview-money-strip">
+        <div class="ov-money-card" onclick="overviewGoTasks('all')" title="查看任务看板">
+          <span>消耗</span>
+          <strong id="ov-cost" class="ov-kpi-num">—</strong>
+          <small>与看板消耗口径一致</small>
+        </div>
+        <div class="ov-money-card" onclick="overviewGoTasks('done')" title="查看已完成任务">
+          <span>成交</span>
+          <strong id="ov-pay" class="ov-kpi-num">—</strong>
+          <small>同步已完成任务成交</small>
+        </div>
+        <div class="ov-money-card" onclick="overviewGoTasks('done')" title="查看已完成任务">
+          <span>ROI</span>
+          <strong id="ov-roi" class="ov-kpi-num">—</strong>
+          <small>成交 / 消耗</small>
+        </div>
       </div>
-      <div class="ov-money-card" onclick="overviewGoTasks('done')" title="查看已完成任务">
-        <span>ROI</span>
-        <strong id="ov-roi" class="ov-kpi-num">—</strong>
-        <small>成交 / 消耗</small>
-      </div>
-    </div>
 
-    <div class="overview-kpi-strip">
-      <div class="ov-kpi-tile ov-red" onclick="overviewGoTasks('all')" title="查看全部任务">
-        <div class="ov-kpi-icon">▣</div>
-        <div>
-          <span>总下单数</span>
-          <strong id="ov-total-orders">0</strong>
-          <small id="ov-total-tasks">0 个任务</small>
+      <div class="overview-kpi-strip">
+        <div class="ov-kpi-tile ov-red" onclick="overviewGoTasks('all')" title="查看全部任务">
+          <div class="ov-kpi-icon">▣</div>
+          <div>
+            <span>总下单数</span>
+            <strong id="ov-total-orders">0</strong>
+            <small id="ov-total-tasks">0 个任务</small>
+          </div>
+        </div>
+        <div class="ov-kpi-tile ov-orange" onclick="overviewGoTasks('done')" title="查看已完成任务">
+          <div class="ov-kpi-icon">▰</div>
+          <div>
+            <span>制作条数</span>
+            <strong id="ov-made-orders">0</strong>
+            <small>已完成产出</small>
+          </div>
+        </div>
+        <div class="ov-kpi-tile ov-blue" onclick="overviewGoTasks('unassigned')" title="查看待分配任务">
+          <div class="ov-kpi-icon">↗</div>
+          <div>
+            <span>待分配</span>
+            <strong id="ov-pending-orders">0</strong>
+            <small>待中台分配</small>
+          </div>
+        </div>
+        <div class="ov-kpi-tile ov-warn" onclick="overviewGoTasks('all')" title="查看任务看板">
+          <div class="ov-kpi-icon">!</div>
+          <div>
+            <span>逾期风险</span>
+            <strong id="ov-overdue-count">0</strong>
+            <small>未完成逾期任务</small>
+          </div>
         </div>
       </div>
-      <div class="ov-kpi-tile ov-orange" onclick="overviewGoTasks('done')" title="查看已完成任务">
-        <div class="ov-kpi-icon">▰</div>
-        <div>
-          <span>制作条数</span>
-          <strong id="ov-made-orders">0</strong>
-          <small>已完成产出</small>
-        </div>
-      </div>
-      <div class="ov-kpi-tile ov-blue" onclick="overviewGoTasks('unassigned')" title="查看待分配任务">
-        <div class="ov-kpi-icon">↗</div>
-        <div>
-          <span>待分配</span>
-          <strong id="ov-pending-orders">0</strong>
-          <small>待中台分配</small>
-        </div>
-      </div>
-      <div class="ov-kpi-tile ov-warn" onclick="overviewGoTasks('all')" title="查看任务看板">
-        <div class="ov-kpi-icon">!</div>
-        <div>
-          <span>逾期风险</span>
-          <strong id="ov-overdue-count">0</strong>
-          <small>未完成逾期任务</small>
-        </div>
-      </div>
-    </div>
-    <div id="ov-kind-stat" style="display:flex;gap:16px;padding:8px 0 2px;font-size:12px;color:var(--t2)"></div>
+      <div id="ov-kind-stat" style="display:flex;gap:16px;padding:10px 0 0;font-size:12px;color:var(--t2)"></div>
+    </section>
 
     <div class="overview-layout">
       <div class="overview-left">
+        <!-- Bento Zone 02: 数据洞察 (wraps only left chart grids) -->
+        <section class="bento-zone oatmeal" style="padding-bottom:18px">
+          <div class="zone-head">
+            <div class="zone-head-left">
+              <span class="kicker">02 数据洞察</span>
+              <h2>用图表看清产品、难度、人员的分布</h2>
+            </div>
+            <p class="zone-desc">按日期筛选，对照看板做横向分析</p>
+          </div>
         <div class="overview-chart-grid">
           <div class="ov-panel ov-panel-product">
             <div class="ov-panel-head">
@@ -211,6 +230,7 @@
             </table>
           </div>
         </div>
+        </section><!-- end Bento Zone 02 -->
       </div>
 
       <aside class="overview-right">
