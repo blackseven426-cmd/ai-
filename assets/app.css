@@ -1,15 +1,27 @@
 :root{
-  --bg:#07090F;--bg2:#0D1117;--bg3:#161B26;--bg4:#1E2636;
-  --sep:rgba(255,255,255,.09);--sep2:rgba(255,255,255,.05);
-  --t1:#E8EEFF;--t2:rgba(180,200,240,.75);--t3:rgba(120,145,195,.55);
-  --blue:#4F8EF7;--blue-bg:rgba(79,142,247,.14);
-  --green:#22D47A;--green-bg:rgba(34,212,122,.13);
-  --orange:#F5A623;--orange-bg:rgba(245,166,35,.13);
-  --red:#F05656;--red-bg:rgba(240,86,86,.13);
-  --purple:#9D79F5;--purple-bg:rgba(157,121,245,.13);
-  --teal:#22D4CF;--teal-bg:rgba(34,212,207,.13);
-  --yellow:#F5D43A;--yellow-bg:rgba(245,212,58,.12);
-  --glow-blue:rgba(79,142,247,.2);
+  /* === Dark cream/sage variant (redesign Step 1) === */
+  --canvas:#1f1d18;--paper:#2a2823;--panel:rgba(42,40,35,.78);
+  --cream:#252320;--oatmeal:#2d2b25;
+  --sage:#9aab8b;--sage-deep:#b8c7a8;
+  --soft-blue:#8fa6af;--soft-blue-deep:#a8bcc4;
+  --clay:#b6957d;--clay-deep:#cdb09a;
+  --rose:#b78d83;--rose-deep:#d3a89e;
+  --ink:#ece8de;--muted:rgba(236,232,222,.65);--faint:rgba(236,232,222,.42);
+  --line:rgba(236,232,222,.12);--line-soft:rgba(236,232,222,.07);
+  --soft-shadow:0 18px 45px rgba(0,0,0,.32);
+
+  /* === Legacy variable remap === */
+  --bg:#1f1d18;--bg2:#2a2823;--bg3:#252320;--bg4:#2d2b25;
+  --sep:rgba(236,232,222,.12);--sep2:rgba(236,232,222,.07);
+  --t1:#ece8de;--t2:rgba(236,232,222,.65);--t3:rgba(236,232,222,.42);
+  --blue:#b8c7a8;--blue-bg:rgba(154,171,139,.16);
+  --green:#b8c7a8;--green-bg:rgba(154,171,139,.16);
+  --orange:#cdb09a;--orange-bg:rgba(182,149,125,.16);
+  --red:#d3a89e;--red-bg:rgba(183,141,131,.16);
+  --purple:#a8bcc4;--purple-bg:rgba(143,166,175,.16);
+  --teal:#a8bcc4;--teal-bg:rgba(143,166,175,.16);
+  --yellow:#cdb09a;--yellow-bg:rgba(182,149,125,.16);
+  --glow-blue:rgba(154,171,139,.22);
 }
 html[data-theme=light]{
   /* === Cream/Sage palette (redesign Step 1) === */
@@ -37,7 +49,7 @@ html[data-theme=light]{
   --glow-blue:rgba(111,128,100,.2);
 }
 *{box-sizing:border-box;margin:0;padding:0}
-body{font-family:'Plus Jakarta Sans',-apple-system,BlinkMacSystemFont,"PingFang SC","Noto Sans SC",sans-serif;background:var(--bg);color:var(--t1);min-height:100vh;-webkit-font-smoothing:antialiased;background-image:radial-gradient(ellipse 80% 50% at 50% -20%,rgba(79,142,247,.07),transparent)}
+body{font-family:'Plus Jakarta Sans',-apple-system,BlinkMacSystemFont,"PingFang SC","Noto Sans SC",sans-serif;background:var(--bg);color:var(--t1);min-height:100vh;-webkit-font-smoothing:antialiased;background-image:radial-gradient(ellipse 80% 50% at 50% -20%,rgba(154,171,139,.10),transparent)}
 html[data-theme=light] body{background-image:linear-gradient(135deg,rgba(255,255,255,.5),transparent 38%),radial-gradient(ellipse 70% 50% at 50% -10%,rgba(201,213,189,.18),transparent)}
 #loading-bar{position:fixed;top:0;left:0;right:0;height:2px;background:linear-gradient(90deg,var(--blue),var(--teal));z-index:999;transform-origin:left;transform:scaleX(0);transition:transform .4s ease;opacity:1}
 #loading-bar.active{animation:loadProg 1.4s ease-in-out infinite}
@@ -52,7 +64,7 @@ html[data-theme=light] body{background-image:linear-gradient(135deg,rgba(255,255
 #tab-score .stat-card{animation:none;opacity:1}
 .chart-row .chart-card{opacity:0;animation:fadeUp .45s cubic-bezier(.4,0,.2,1) both}
 .chart-row .chart-card:nth-child(1){animation-delay:40ms}.chart-row .chart-card:nth-child(2){animation-delay:115ms}.chart-row .chart-card:nth-child(3){animation-delay:190ms}
-header{position:fixed;top:0;left:0;bottom:0;z-index:100;width:240px;height:100vh;background:rgba(7,9,15,.92);backdrop-filter:saturate(200%) blur(24px);-webkit-backdrop-filter:saturate(200%) blur(24px);border-right:1px solid var(--sep);padding:20px 14px;display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;gap:18px;transition:width .26s cubic-bezier(.4,0,.2,1),padding .26s cubic-bezier(.4,0,.2,1)}
+header{position:fixed;top:0;left:0;bottom:0;z-index:100;width:240px;height:100vh;background:rgba(31,29,24,.85);backdrop-filter:saturate(200%) blur(24px);-webkit-backdrop-filter:saturate(200%) blur(24px);border-right:1px solid var(--sep);padding:20px 14px;display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;gap:18px;transition:width .26s cubic-bezier(.4,0,.2,1),padding .26s cubic-bezier(.4,0,.2,1)}
 header.collapsed{width:0;padding:0;overflow:hidden;border-right:none}
 .main{transition:margin-left .26s cubic-bezier(.4,0,.2,1)}
 body.sidebar-collapsed .main{margin-left:0}
@@ -1035,7 +1047,7 @@ html[data-theme=dark] .btn-sec{background:rgba(255,255,255,.07)}
 .ov-recent.cover-off{grid-template-columns:minmax(0,1fr)auto}
 .ov-recent a{display:block;margin-top:4px;font-size:11px;color:var(--blue);text-decoration:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ov-pill{display:inline-flex;align-items:center;height:22px;padding:0 9px;border-radius:999px;background:var(--green-bg);color:var(--green);font-size:11px;font-weight:800}
-html[data-theme=light] .overview-dashboard{--bg2:#fff;--sep2:rgba(20,28,45,.10);--t1:#111;--t2:#5f6470;--t3:#9aa0aa}
+/* [removed local var override that forced overview to pure white — now inherits cream paper] */
 html[data-theme=light] .ov-panel,html[data-theme=light] .ov-kpi-tile,html[data-theme=light] .ov-money-card,html[data-theme=light] .ov-action{box-shadow:var(--soft-shadow,0 18px 46px rgba(83,73,56,.07))}
 
 /* [removed legacy liquid-glass nav overrides — replaced by Step 1 cream theme] */
