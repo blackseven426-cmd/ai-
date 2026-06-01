@@ -12,7 +12,7 @@
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/cos-js-sdk-v5/dist/cos-js-sdk-v5.min.js"></script>
 <!-- ===== CSS ===== -->
-<link rel="stylesheet" href="assets/app.css?v=redesign-step2-fix1">
+<link rel="stylesheet" href="assets/app.css?v=redesign-step3">
 </head>
 <body>
 <div id="toast"></div>
@@ -239,6 +239,8 @@
 
 <!-- ===== TAB: 看板 ===== -->
 <div class="tab" id="tab-tasks">
+  <section class="bento-zone paper">
+  <div class="zone-head"><span class="kicker">02 任务排期</span></div>
   <div class="pipeline" style="margin-bottom:16px">
     <div class="pipe-stage" data-status="unassigned" style="cursor:pointer" onclick="setStatus('unassigned')">
       <div class="pipe-label"><span class="pipe-dot" style="background:var(--t3)"></span>待分配</div>
@@ -328,6 +330,7 @@
     </div>
   </div>
   <div class="task-list" id="task-list"><div class="empty-state">加载中...</div></div>
+  </section><!-- end bento-zone paper -->
 </div>
 
 <!-- ===== TAB: 积分 ===== -->
