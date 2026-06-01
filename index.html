@@ -1,0 +1,833 @@
+<!DOCTYPE html>
+<html lang="zh" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI中台</title>
+<link rel="icon" type="image/png" href="assets/favicon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<script>(function(){const t=localStorage.getItem('wb-theme')||'light';document.documentElement.setAttribute('data-theme',t);})()</script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/gridstack@10.3.1/dist/gridstack.min.css">
+<script src="https://cdn.jsdelivr.net/npm/gridstack@10.3.1/dist/gridstack-all.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/cos-js-sdk-v5/dist/cos-js-sdk-v5.min.js"></script>
+<!-- ===== CSS ===== -->
+<link rel="stylesheet" href="assets/app.css">
+</head>
+<body>
+<div id="toast"></div>
+<div id="loading-bar"></div>
+<div id="import-progress" style="display:none;position:fixed;top:14px;right:72px;z-index:9999;background:var(--blue);color:#fff;border-radius:20px;padding:5px 14px;font-size:12px;font-weight:700;box-shadow:0 4px 14px rgba(79,142,247,.35);cursor:default;white-space:nowrap"></div>
+<div class="guest-veil-card" id="guest-veil-card">
+  <div class="gvc-icon">🔒</div>
+  <div class="gvc-title">请先登录</div>
+  <div class="gvc-desc">登录后查看团队数据</div>
+  <button class="btn-p" style="margin-top:0;width:100%" onclick="openLogin()">立即登录</button>
+</div>
+<button id="sidebar-tab" onclick="toggleSidebar()" title="收起/展开导航">‹</button>
+<div id="mobile-overlay" onclick="closeMobileDrawer()"></div>
+<div id="mobile-topbar">
+  <button id="mobile-menu-btn" onclick="toggleMobileDrawer()"><span></span><span></span><span></span></button>
+  <span class="mobile-brand">AI中台</span>
+  <div id="mobile-user-btn" onclick="openLogin()" title="登录">登</div>
+</div>
+<nav id="mobile-bottomnav">
+  <div class="mbnav-inner">
+    <button class="mbnav-btn active" id="mbnav-0" onclick="switchTab('overview',0);setMobileTab(0)"><span class="mbnav-icon">◈</span>总览</button>
+    <button class="mbnav-btn" id="mbnav-1" onclick="switchTab('tasks',1);setMobileTab(1)"><span class="mbnav-icon">☰</span>看板</button>
+    <button class="mbnav-btn" id="mbnav-2" onclick="switchTab('credits',2);setMobileTab(2)"><span class="mbnav-icon">◎</span>积分</button>
+    <button class="mbnav-btn" id="mbnav-3" onclick="switchTab('ability',3);setMobileTab(3)" style="display:none"><span class="mbnav-icon">✦</span>成效</button>
+  </div>
+</nav>
+
+<header>
+  <div class="brand">
+    <div class="brand-icon" style="background:#fff;padding:2px"><img src="assets/logo.png" style="width:100%;height:100%;object-fit:contain;border-radius:10px"></div>
+    <span class="brand-name">AI中台</span>
+  </div>
+  <div class="seg" id="seg">
+    <button class="active" onclick="switchTab('overview',0)">数据总览</button>
+    <button onclick="switchTab('tasks',1)">任务看板</button>
+    <button onclick="switchTab('credits',2)">积分管理</button>
+    <button id="score-nav-btn" onclick="switchTab('ability',3)" style="display:none">成效分析</button>
+    <button id="oplog-nav-btn" onclick="switchTab('oplog',4)" style="display:none">操作日志</button>
+  </div>
+  <details class="notif-panel" id="notif-panel" style="display:none">
+    <summary>
+      <span class="notif-title">通知</span>
+      <span class="notif-badge" id="notif-badge">0</span>
+    </summary>
+    <div class="notif-tools" id="notif-tools">
+      <button class="notif-read-all" onclick="markAllNotificationsRead(event)">一键已读</button>
+    </div>
+    <div class="notif-list" id="notif-list">
+      <div class="empty-state" style="padding:16px 8px;font-size:12px">暂无通知</div>
+    </div>
+  </details>
+  <div class="hdr-right">
+    <div id="team-switcher" class="team-switch"></div>
+    <div id="guest-state"><button class="btn-login" onclick="openLogin()">登录</button></div>
+    <div class="user-pill" id="user-pill" onclick="doLogout()">
+      <div class="av" id="user-av">?</div>
+      <span class="uname" id="user-name-disp">—</span>
+      <span class="role-tag" id="user-role-tag">—</span>
+    </div>
+    <button class="icon-btn" id="team-mgr-btn" style="display:none" onclick="openTeamMgr()" title="团队管理">⚙</button>
+    <button class="icon-btn" id="user-mgr-btn" style="display:none" onclick="openUserMgr()" title="人员管理">👥</button>
+    <button class="icon-btn" onclick="downloadWidget()" title="下载桌面浮窗（Windows）">⬇</button>
+    <button class="icon-btn" id="theme-btn" onclick="toggleTheme()">☀</button>
+  </div>
+</header>
+
+<div class="main">
+
+<!-- ===== TAB: 总览 ===== -->
+<div class="tab active" id="tab-overview">
+  <div id="guest-banner" class="banner">ℹ️ 当前以访客身份浏览，登录后可操作任务和积分</div>
+  <div class="kind-filter-chips" style="display:flex;gap:4px;margin-bottom:14px;flex-shrink:0">
+    <button class="chip on" data-kind="" onclick="setAdminKindFilter('')">全部</button>
+    <button class="chip" data-kind="成片" onclick="setAdminKindFilter('成片')" style="color:var(--green)">成片</button>
+    <button class="chip" data-kind="素材" onclick="setAdminKindFilter('素材')" style="color:var(--blue)">素材</button>
+  </div>
+
+  <section class="overview-dashboard">
+    <div class="overview-money-strip">
+      <div class="ov-money-card" onclick="overviewGoTasks('all')" title="查看任务看板">
+        <span>消耗</span>
+        <strong id="ov-cost" class="ov-kpi-num">—</strong>
+        <small>与看板消耗口径一致</small>
+      </div>
+      <div class="ov-money-card" onclick="overviewGoTasks('done')" title="查看已完成任务">
+        <span>成交</span>
+        <strong id="ov-pay" class="ov-kpi-num">—</strong>
+        <small>同步已完成任务成交</small>
+      </div>
+      <div class="ov-money-card" onclick="overviewGoTasks('done')" title="查看已完成任务">
+        <span>ROI</span>
+        <strong id="ov-roi" class="ov-kpi-num">—</strong>
+        <small>成交 / 消耗</small>
+      </div>
+    </div>
+
+    <div class="overview-kpi-strip">
+      <div class="ov-kpi-tile ov-red" onclick="overviewGoTasks('all')" title="查看全部任务">
+        <div class="ov-kpi-icon">▣</div>
+        <div>
+          <span>总下单数</span>
+          <strong id="ov-total-orders">0</strong>
+          <small id="ov-total-tasks">0 个任务</small>
+        </div>
+      </div>
+      <div class="ov-kpi-tile ov-orange" onclick="overviewGoTasks('done')" title="查看已完成任务">
+        <div class="ov-kpi-icon">▰</div>
+        <div>
+          <span>制作条数</span>
+          <strong id="ov-made-orders">0</strong>
+          <small>已完成产出</small>
+        </div>
+      </div>
+      <div class="ov-kpi-tile ov-blue" onclick="overviewGoTasks('unassigned')" title="查看待分配任务">
+        <div class="ov-kpi-icon">↗</div>
+        <div>
+          <span>待分配</span>
+          <strong id="ov-pending-orders">0</strong>
+          <small>待中台分配</small>
+        </div>
+      </div>
+      <div class="ov-kpi-tile ov-warn" onclick="overviewGoTasks('all')" title="查看任务看板">
+        <div class="ov-kpi-icon">!</div>
+        <div>
+          <span>逾期风险</span>
+          <strong id="ov-overdue-count">0</strong>
+          <small>未完成逾期任务</small>
+        </div>
+      </div>
+    </div>
+    <div id="ov-kind-stat" style="display:flex;gap:16px;padding:8px 0 2px;font-size:12px;color:var(--t2)"></div>
+
+    <div class="overview-layout">
+      <div class="overview-left">
+        <div class="overview-chart-grid">
+          <div class="ov-panel ov-panel-product">
+            <div class="ov-panel-head">
+              <h3>产品下单数对比</h3>
+              <div class="chart-filter"><select onchange="setChartDateRange('products',this.value)"><option value="all">全部</option><option value="today">今天</option><option value="7d">近7天</option><option value="30d">近30天</option><option value="specific">具体日期</option></select><input type="date" id="chart-products-start" onchange="setSpecificChartDate('products')" disabled><span class="date-sep off" id="chart-products-sep">-</span><input type="date" id="chart-products-end" onchange="setSpecificChartDate('products')" disabled></div>
+            </div>
+            <div class="ov-chart-box donut"><canvas id="chart-products"></canvas></div>
+          </div>
+          <div class="ov-panel">
+            <div class="ov-panel-head">
+              <h3>任务难度分布</h3>
+              <div class="chart-filter"><select onchange="setChartDateRange('difficulty',this.value)"><option value="all">全部</option><option value="today">今天</option><option value="7d">近7天</option><option value="30d">近30天</option><option value="specific">具体日期</option></select><input type="date" id="chart-difficulty-start" onchange="setSpecificChartDate('difficulty')" disabled><span class="date-sep off" id="chart-difficulty-sep">-</span><input type="date" id="chart-difficulty-end" onchange="setSpecificChartDate('difficulty')" disabled></div>
+            </div>
+            <div class="ov-chart-box"><canvas id="chart-difficulty"></canvas></div>
+          </div>
+        </div>
+
+        <div class="overview-chart-grid overview-chart-grid-secondary overview-single-chart">
+          <div class="ov-panel">
+            <div class="ov-panel-head">
+              <h3>人员工作量</h3>
+              <div class="chart-filter"><select onchange="setChartDateRange('workload',this.value)"><option value="all">全部</option><option value="today">今天</option><option value="7d">近7天</option><option value="30d">近30天</option><option value="specific">具体日期</option></select><input type="date" id="chart-workload-start" onchange="setSpecificChartDate('workload')" disabled><span class="date-sep off" id="chart-workload-sep">-</span><input type="date" id="chart-workload-end" onchange="setSpecificChartDate('workload')" disabled></div>
+            </div>
+            <div class="ov-chart-box"><canvas id="chart-workload"></canvas></div>
+          </div>
+        </div>
+
+        <div class="overview-chart-grid overview-single-chart">
+          <div class="ov-panel">
+            <div class="ov-panel-head">
+              <h3>消耗 &amp; 制作量趋势</h3>
+              <div class="chart-filter">
+                <select id="trend-dim" onchange="setTrendDim(this.value)"><option value="day" selected>按日</option><option value="week">按周</option><option value="month">按月</option></select>
+                <input type="date" id="trend-start" onchange="applyTrendRange()">
+                <span class="date-sep">-</span>
+                <input type="date" id="trend-end" onchange="applyTrendRange()">
+              </div>
+            </div>
+            <div class="ov-chart-box" style="height:300px;min-height:300px"><canvas id="chart-trend"></canvas></div>
+          </div>
+        </div>
+
+        <div class="overview-chart-grid overview-single-chart">
+          <div class="ov-panel">
+            <div class="ov-panel-head"><h3>制作消耗明细</h3><span>与看板筛选一致</span></div>
+            <div id="member-cost-table" class="ov-member-cost"></div>
+          </div>
+        </div>
+
+        <div class="ov-panel ov-archive-panel">
+          <div class="ov-panel-head"><h3>近期完成记录</h3><span id="overview-archive-count">共 0 条</span></div>
+          <div class="ov-archive-table-wrap">
+            <table class="ov-archive-table">
+              <thead><tr><th class="ov-cover-disabled"></th><th>素材名称</th><th>所属项目</th><th>分类</th><th>素材类型</th><th>下单</th><th>制作</th><th>制作人</th><th>积分</th><th>平台</th><th>上传链接</th><th>完成时间</th><th>状态</th></tr></thead>
+              <tbody id="overview-archive-body"><tr><td colspan="13" class="empty-state">暂无完成记录</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <aside class="overview-right">
+        <div class="ov-panel">
+          <div class="ov-panel-head"><h3>流程预警</h3><span>自动识别</span></div>
+          <div class="overview-alert-list" id="overview-alert-list"></div>
+        </div>
+        <div class="ov-panel">
+          <div class="ov-panel-head"><h3>最近完成</h3><span>最新完成</span></div>
+          <div class="overview-recent-list" id="overview-recent-list"></div>
+        </div>
+      </aside>
+    </div>
+  </section>
+
+</div>
+
+<!-- ===== TAB: 看板 ===== -->
+<div class="tab" id="tab-tasks">
+  <div class="pipeline" style="margin-bottom:16px">
+    <div class="pipe-stage" data-status="unassigned" style="cursor:pointer" onclick="setStatus('unassigned')">
+      <div class="pipe-label"><span class="pipe-dot" style="background:var(--t3)"></span>待分配</div>
+      <div class="pipe-count" style="color:var(--t2)" id="pipe-pending">0</div>
+      <div class="pipe-sub" id="pipe-pending-sub">0 个任务</div>
+    </div>
+    <div class="pipe-stage" data-status="readyto" style="cursor:pointer" onclick="setStatus('readyto')">
+      <div class="pipe-label"><span class="pipe-dot" style="background:var(--yellow)"></span>待制作</div>
+      <div class="pipe-count" style="color:var(--yellow)" id="pipe-readyto">0</div>
+      <div class="pipe-sub" id="pipe-readyto-sub">0 个任务</div>
+    </div>
+    <div class="pipe-stage" data-status="inprogress" style="cursor:pointer" onclick="setStatus('inprogress')">
+      <div class="pipe-label"><span class="pipe-dot dot-i" style="background:var(--blue)"></span>制作中</div>
+      <div class="pipe-count" style="color:var(--blue)" id="pipe-inprog">0</div>
+      <div class="pipe-sub" id="pipe-inprog-sub">0 个任务</div>
+    </div>
+    <div class="pipe-stage" data-status="done" style="cursor:pointer" onclick="setStatus('done')">
+      <div class="pipe-label"><span class="pipe-dot" style="background:var(--green)"></span>已完成</div>
+      <div class="pipe-count" style="color:var(--green)" id="pipe-done">0</div>
+      <div class="pipe-sub" id="pipe-done-sub">0 个任务</div>
+    </div>
+  </div>
+  <div class="toolbar">
+    <div class="kind-filter-chips" style="display:flex;gap:4px;flex-shrink:0">
+      <button class="chip on" data-kind="" onclick="setAdminKindFilter('')">全部</button>
+      <button class="chip" data-kind="成片" onclick="setAdminKindFilter('成片')" style="color:var(--green)">成片</button>
+      <button class="chip" data-kind="素材" onclick="setAdminKindFilter('素材')" style="color:var(--blue)">素材</button>
+    </div>
+    <input class="t-search" type="text" placeholder="搜索任务名称..." oninput="filterTasksDebounced()">
+    <button id="my-orders-btn" onclick="toggleMyOrders()" style="display:none" class="chip">我的订单</button>
+    <select id="admin-product-filter" onchange="setAdminProductFilter(this.value)" style="display:none;padding:5px 10px;border-radius:20px;border:1px solid var(--sep2);background:var(--bg2);color:var(--t1);font-size:12px;font-weight:600;font-family:inherit;outline:none;cursor:pointer;transition:border-color .15s" onfocus="this.style.borderColor='var(--blue)'" onblur="this.style.borderColor='var(--sep2)'">
+      <option value="">全部账号</option>
+    </select>
+    <select id="admin-person-filter" onchange="setAdminPersonFilter(this.value)" style="display:none;padding:5px 10px;border-radius:20px;border:1px solid var(--sep2);background:var(--bg2);color:var(--t1);font-size:12px;font-weight:600;font-family:inherit;outline:none;cursor:pointer;transition:border-color .15s" onfocus="this.style.borderColor='var(--blue)'" onblur="this.style.borderColor='var(--sep2)'">
+      <option value="">全部人员</option>
+    </select>
+    <div class="date-filter">
+      <button class="chip on" data-r="all" onclick="setDateRange('all',this)">全部</button>
+      <button class="chip" data-r="today" onclick="setDateRange('today',this)">今天</button>
+      <button class="chip" data-r="7d" onclick="setDateRange('7d',this)">近7天</button>
+      <button class="chip" data-r="30d" onclick="setDateRange('30d',this)">近30天</button>
+      <button class="chip" data-r="specific" id="date-specific-chip" onclick="setDateRange('specific',this)">具体日期</button>
+      <input class="fi" type="date" id="task-date-start" onchange="setSpecificDate()" disabled>
+      <span class="date-sep">-</span>
+      <input class="fi" type="date" id="task-date-end" onchange="setSpecificDate()" disabled>
+    </div>
+    <button class="chip" id="export-report-btn" style="display:none" onclick="exportReportCsv()">导出</button>
+    <div id="sync-group" style="display:none;align-items:center;gap:6px;flex-wrap:wrap">
+      <div style="display:flex;align-items:center;gap:0;background:var(--bg2);border:1px solid var(--sep2);border-radius:20px;padding:3px 3px 3px 8px;white-space:nowrap">
+        <span style="font-size:11px;color:var(--t3);margin-right:4px">消耗</span>
+        <select id="cost-date-sel" onchange="setCostDateRange(this.value)" style="border:none;background:transparent;color:var(--t1);font-size:12px;font-weight:600;font-family:inherit;outline:none;cursor:pointer;padding:0 2px">
+          <option value="all">全时段</option>
+          <option value="today">今天</option>
+          <option value="7d">近7天</option>
+          <option value="30d">近30天</option>
+          <option value="specific">具体日期</option>
+        </select>
+      </div>
+      <input class="fi" type="date" id="cost-date-start" onchange="setCostSpecificDate()" style="display:none;width:132px;padding:5px 10px;font-size:12px;border-radius:20px">
+      <span id="cost-date-sep" style="display:none;font-size:12px;color:var(--t3)">-</span>
+      <input class="fi" type="date" id="cost-date-end" onchange="setCostSpecificDate()" style="display:none;width:132px;padding:5px 10px;font-size:12px;border-radius:20px">
+      <button onclick="syncAllStatCost()" style="padding:7px 14px;border-radius:20px;border:none;background:var(--orange);color:#fff;font-size:12px;font-weight:700;cursor:pointer;font-family:inherit">同步</button>
+    </div>
+    <button class="btn-new" id="new-task-btn" onclick="openNewTask()">+ 新建任务</button>
+    <button id="batch-mode-btn" style="display:none;padding:8px 14px;border-radius:20px;border:1.5px solid var(--sep2);background:transparent;color:var(--t2);font-size:13px;font-weight:700;cursor:pointer;font-family:inherit;white-space:nowrap" onclick="toggleBatchMode()">☐ 多选</button>
+    <button id="batch-edit-all-btn" style="display:none;padding:8px 14px;border-radius:20px;border:1.5px solid var(--orange);background:transparent;color:var(--orange);font-size:13px;font-weight:700;cursor:pointer;font-family:inherit;white-space:nowrap" onclick="openBatchEditModal('filtered')">✎ 批量改全部</button>
+    <button id="csv-import-btn" style="display:none;padding:8px 18px;border-radius:20px;border:1.5px solid var(--green);background:transparent;color:var(--green);font-size:13px;font-weight:700;cursor:pointer;font-family:inherit;white-space:nowrap" onclick="openCsvImport('成片')">↑ 导入成片</button>
+    <button id="csv-import-material-btn" style="display:none;padding:8px 18px;border-radius:20px;border:1.5px solid var(--blue);background:transparent;color:var(--blue);font-size:13px;font-weight:700;cursor:pointer;font-family:inherit;white-space:nowrap" onclick="openCsvImport('素材')">↑ 导入素材</button>
+  </div>
+  <div id="kanban-cost-bar" style="display:none;margin-bottom:14px">
+    <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px">
+      <div class="chart-card kb-clickable" style="padding:14px 18px" onclick="openCostTasks()" title="点击查看包含的任务">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px">
+          <span style="font-size:10px;font-weight:700;color:var(--t3);text-transform:uppercase;letter-spacing:.1em">总消耗</span>
+          <span class="kb-hint">明细 ›</span>
+        </div>
+        <div style="font-size:clamp(15px,3.6vw,22px);font-weight:800;color:var(--orange);font-variant-numeric:tabular-nums" id="kb-cost">—</div>
+      </div>
+      <div class="chart-card" style="padding:14px 18px">
+        <div style="font-size:10px;font-weight:700;color:var(--t3);text-transform:uppercase;letter-spacing:.1em;margin-bottom:6px">总成交</div>
+        <div style="font-size:clamp(15px,3.6vw,22px);font-weight:800;color:var(--green);font-variant-numeric:tabular-nums" id="kb-pay">—</div>
+      </div>
+      <div class="chart-card" style="padding:14px 18px">
+        <div style="font-size:10px;font-weight:700;color:var(--t3);text-transform:uppercase;letter-spacing:.1em;margin-bottom:6px">综合 ROI</div>
+        <div style="font-size:clamp(15px,3.6vw,22px);font-weight:800;color:var(--blue);font-variant-numeric:tabular-nums" id="kb-roi">—</div>
+      </div>
+    </div>
+  </div>
+  <div class="task-list" id="task-list"><div class="empty-state">加载中...</div></div>
+</div>
+
+<!-- ===== TAB: 积分 ===== -->
+<div class="tab" id="tab-credits">
+  <div class="stat-grid" style="margin-bottom:24px">
+    <div class="stat-card">
+      <div class="stat-icon" style="background:var(--blue-bg);color:var(--blue)">◈</div>
+      <div style="display:flex;align-items:baseline;gap:8px">
+        <div class="stat-val" style="color:var(--blue)" id="stat-c-total">—</div>
+        <button id="pq-edit-btn" onclick="togglePQEdit()" style="display:none;border:none;background:none;color:var(--t3);cursor:pointer;font-size:13px;padding:0;line-height:1;transition:color .15s" title="修改总积分">✎</button>
+      </div>
+      <div id="pq-edit-form" style="display:none;margin-top:10px">
+        <div style="display:flex;gap:6px">
+          <input class="fi" type="number" id="platform-quota" placeholder="总积分" style="font-size:12px;padding:7px 10px">
+          <button onclick="savePlatformQuota();togglePQEdit()" style="padding:7px 12px;border-radius:8px;border:none;background:var(--blue);color:#fff;font-size:12px;font-weight:700;cursor:pointer;font-family:inherit;white-space:nowrap">保存</button>
+        </div>
+      </div>
+      <div class="stat-label">中台总积分</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-icon" style="background:var(--bg4)">◎</div>
+      <div class="stat-val" id="stat-c-assigned">—</div>
+      <div class="stat-label">已分配积分</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-icon" style="background:var(--green-bg);color:var(--green)">◇</div>
+      <div class="stat-val" style="color:var(--green)" id="stat-c-unassigned">—</div>
+      <div class="stat-label">备用额度</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-icon" style="background:var(--red-bg);color:var(--red)">◉</div>
+      <div class="stat-val" style="color:var(--red)" id="stat-c-used">—</div>
+      <div class="stat-label">累计已消耗</div>
+    </div>
+  </div>
+
+  <div class="sec" style="flex-wrap:wrap;gap:8px">
+    <span class="sec-title">产品账号额度</span>
+    <div class="date-filter" id="quota-date-filter" style="margin-left:auto">
+      <button class="chip on" onclick="setQuotaCostRange('all',this)">全部</button>
+      <button class="chip" onclick="setQuotaCostRange('today',this)">今天</button>
+      <button class="chip" onclick="setQuotaCostRange('7d',this)">近7天</button>
+      <button class="chip" onclick="setQuotaCostRange('30d',this)">近30天</button>
+      <button class="chip" onclick="setQuotaCostRange('specific',this)">具体日期</button>
+      <input class="fi" type="date" id="quota-d-start" onchange="renderProdGrid()" disabled>
+      <span class="date-sep">-</span>
+      <input class="fi" type="date" id="quota-d-end" onchange="renderProdGrid()" disabled>
+    </div>
+  </div>
+  <div class="quota-cards" id="prod-grid"></div>
+
+  <div id="login-hint-credits" style="background:var(--bg2);border:.5px solid var(--sep2);border-radius:14px;padding:20px;text-align:center;font-size:13px;color:var(--t2);margin-bottom:28px">
+    登录后可查看操作记录，管理员可增加积分
+  </div>
+
+  <div class="sec"><span class="sec-title">操作记录</span></div>
+  <div class="toolbar">
+    <div class="date-filter">
+      <button class="chip on" onclick="setLogDateRange('all',this)">全部</button>
+      <button class="chip" onclick="setLogDateRange('today',this)">今天</button>
+      <button class="chip" onclick="setLogDateRange('7d',this)">近7天</button>
+      <button class="chip" onclick="setLogDateRange('30d',this)">近30天</button>
+      <button class="chip" id="log-date-specific-chip" onclick="setLogDateRange('specific',this)">具体日期</button>
+      <input class="fi" type="date" id="log-date-start" onchange="setSpecificLogDate()" disabled>
+      <span class="date-sep">-</span>
+      <input class="fi" type="date" id="log-date-end" onchange="setSpecificLogDate()" disabled>
+    </div>
+  </div>
+  <div class="log-wrap credit-log-wrap">
+    <table class="credit-log-table"><thead><tr>
+      <th>时间</th><th>账号</th><th>类型</th><th>积分变动</th><th>剩余积分</th><th>素材 / 备注</th><th id="log-undo-th" style="display:none">操作</th>
+    </tr></thead>
+    <tbody id="log-body"><tr><td colspan="7" class="empty-state" style="padding:24px;text-align:center">加载中...</td></tr></tbody>
+    </table>
+  </div>
+</div>
+
+<!-- ===== TAB: 评分 ===== -->
+<div class="tab" id="tab-score">
+  <div class="perf-seg" style="margin-bottom:18px">
+    <button onclick="switchTab('ability',3)">能力画像</button>
+    <button class="on" onclick="switchTab('score',3)">人员评分</button>
+  </div>
+  <div class="toolbar" style="margin-bottom:16px">
+    <div class="chips">
+      <button class="chip on" id="score-chip-week" onclick="setScoreDim('week',this)">按周</button>
+      <button class="chip" id="score-chip-month" onclick="setScoreDim('month',this)">按月</button>
+    </div>
+    <button id="score-edit-btn" class="btn-sec" style="padding:7px 14px;font-size:12px;flex-shrink:0;display:none" onclick="openScoreRules()">编辑难度分值</button>
+  </div>
+  <div class="stat-grid" style="margin-bottom:20px">
+    <div class="stat-card" style="--card-accent:var(--blue)">
+      <div class="stat-icon" style="background:var(--blue-bg);color:var(--blue)">◈</div>
+      <div class="stat-val" id="score-sum-qty" style="font-size:24px">—</div>
+      <div class="stat-label">本期总条数</div>
+    </div>
+    <div class="stat-card" style="--card-accent:var(--purple)">
+      <div class="stat-icon" style="background:var(--purple-bg);color:var(--purple)">★</div>
+      <div class="stat-val" id="score-sum-score" style="font-size:24px">—</div>
+      <div class="stat-label">本期总分</div>
+    </div>
+    <div class="stat-card" style="--card-accent:var(--orange)">
+      <div class="stat-icon" style="background:var(--orange-bg);color:var(--orange)">◆</div>
+      <div class="stat-val" id="score-avg-make" style="font-size:24px">—</div>
+      <div class="stat-label">平均制作ARPU</div>
+    </div>
+    <div class="stat-card" style="--card-accent:var(--green)">
+      <div class="stat-icon" style="background:var(--green-bg);color:var(--green)">¥</div>
+      <div class="stat-val" id="score-avg-result" style="font-size:24px">—</div>
+      <div class="stat-label">平均成果ARPU</div>
+    </div>
+  </div>
+  <div class="log-wrap">
+    <table id="score-table">
+      <thead><tr>
+        <th>时间段</th><th>制作人员</th><th>总条数</th><th>总分</th>
+        <th style="color:var(--blue)">制作ARPU</th><th>总成交</th><th style="color:var(--green)">成果ARPU</th>
+      </tr></thead>
+      <tbody id="score-tbody"><tr><td colspan="7" style="text-align:center;padding:28px;color:var(--t3)">加载中...</td></tr></tbody>
+    </table>
+  </div>
+</div>
+
+<!-- ===== TAB: 能力画像 ===== -->
+<div class="tab" id="tab-ability">
+  <div class="perf-seg" style="margin-bottom:18px">
+    <button class="on" onclick="switchTab('ability',3)">能力画像</button>
+    <button onclick="switchTab('score',3)">人员评分</button>
+  </div>
+  <div class="toolbar" style="margin-bottom:20px">
+    <div class="kind-filter-chips" style="display:flex;gap:4px;flex-shrink:0">
+      <button class="chip on" data-kind="" onclick="setAdminKindFilter('')">全部</button>
+      <button class="chip" data-kind="成片" onclick="setAdminKindFilter('成片')" style="color:var(--green)">成片</button>
+      <button class="chip" data-kind="素材" onclick="setAdminKindFilter('素材')" style="color:var(--blue)">素材</button>
+    </div>
+    <div class="chips" id="ab-chips">
+      <button class="chip on" onclick="setAbPersonFilter('all',this)">全部人员</button>
+    </div>
+    <div style="display:flex;gap:8px;flex-shrink:0">
+      <button id="ab-api-btn" class="btn-sec" style="padding:7px 14px;font-size:12px;display:none" onclick="openApiConfig()">AI 配置</button>
+      <button class="btn-sec" style="padding:7px 14px;font-size:12px" onclick="openHealthConfig()">健康度阈值</button>
+    </div>
+  </div>
+  <div class="toolbar" style="margin-bottom:12px">
+    <div class="chips">
+      <button class="chip on" id="abtd-all" onclick="setAbTimeDim('all')">全部时段</button>
+      <button class="chip" id="abtd-week" onclick="setAbTimeDim('week')">按周</button>
+      <button class="chip" id="abtd-month" onclick="setAbTimeDim('month')">按月</button>
+    </div>
+  </div>
+  <div id="ab-period-chips" style="display:none;margin-bottom:16px;overflow-x:auto;white-space:nowrap;padding-bottom:4px"></div>
+  <div class="ab-section-title">成员能力健康度<button onclick="generateAllInsights(this)" style="border:none;background:var(--blue-bg);color:var(--blue);font-size:11px;font-weight:600;cursor:pointer;padding:3px 10px;border-radius:6px;font-family:inherit">AI 洞察</button></div>
+  <div id="ability-content" class="ab-grid">
+    <div class="ab-empty">加载中...</div>
+  </div>
+  <div id="ab-product-section" class="ab-section"></div>
+  <div id="ab-mtype-section" class="ab-section"></div>
+</div>
+
+<!-- ===== TAB: 操作日志 ===== -->
+<div class="tab" id="tab-oplog">
+  <div class="toolbar" style="margin-bottom:16px">
+    <select id="oplog-team-sel" class="fs" onchange="loadOpLogs()" style="width:auto;padding:7px 14px;border-radius:20px;font-size:12px">
+      <option value="">全部团队</option>
+    </select>
+    <button onclick="loadOpLogs()" class="btn-sec" style="padding:7px 14px;font-size:12px">刷新</button>
+  </div>
+  <div class="log-wrap">
+    <table id="oplog-table">
+      <thead><tr>
+        <th>时间</th><th>操作人</th><th>团队</th><th>操作</th><th>对象</th><th>备注</th>
+      </tr></thead>
+      <tbody id="oplog-tbody">
+        <tr><td colspan="6" style="text-align:center;padding:28px;color:var(--t3)">点击「刷新」加载日志</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+</div>
+
+<!-- Batch Selection Floating Bar (多选模式) -->
+<div id="batch-floating-bar">
+  <div class="bfb-info">
+    <span class="bfb-count" id="bfb-count">已选 0 个</span>
+    <span class="bfb-hint" id="bfb-hint">当前列表 0 个可选</span>
+  </div>
+  <div class="bfb-actions">
+    <button class="bfb-btn" onclick="batchSelectAllVisible()">全选当前</button>
+    <button class="bfb-btn" onclick="batchClearSelection()">清空</button>
+    <button class="bfb-btn bfb-primary" onclick="openBatchEditModal('selected')">✎ 批量修改</button>
+    <button class="bfb-btn" onclick="toggleBatchMode()">退出多选</button>
+  </div>
+</div>
+
+<!-- ===== MODALS ===== -->
+<!-- Batch Edit Modal -->
+<div class="overlay" id="batch-edit-overlay" onclick="if(event.target===this)closeBatchEditModal()">
+  <div class="modal modal-wide">
+    <div class="modal-title" id="be-modal-title">批量修改任务</div>
+    <div style="font-size:12px;color:var(--t2);margin-bottom:14px;padding:10px 12px;background:var(--bg3);border-radius:8px;border-left:3px solid var(--blue)">
+      <span id="be-target-desc">将修改 0 个任务</span>。仅勾选了"修改"复选框的字段会被改动，其他字段保持原样。
+    </div>
+    <div class="be-row">
+      <label class="be-check"><input type="checkbox" id="be-chk-product"><span>修改 所属项目</span></label>
+      <select class="fs be-input" id="be-product"><option value="">无</option></select>
+    </div>
+    <div class="be-row">
+      <label class="be-check"><input type="checkbox" id="be-chk-material_type"><span>修改 素材类型</span></label>
+      <select class="fs be-input" id="be-material_type">
+        <option value="">请选择</option><option>口播</option><option>AI开头</option><option>AI成片</option><option>AI产拍</option><option>AI片段1比1</option><option>TVC成片</option><option>TVC种草镜头</option><option>图片</option><option>短剧</option><option>其他</option>
+      </select>
+    </div>
+    <div class="be-row">
+      <label class="be-check"><input type="checkbox" id="be-chk-task_kind"><span>修改 任务分类</span></label>
+      <select class="fs be-input" id="be-task_kind"><option value="">请选择</option><option>成片</option><option>素材</option></select>
+    </div>
+    <div class="be-row">
+      <label class="be-check"><input type="checkbox" id="be-chk-assignee_id"><span>修改 制作人</span></label>
+      <select class="fs be-input" id="be-assignee_id"><option value="">暂不分配</option></select>
+    </div>
+    <div class="be-row">
+      <label class="be-check"><input type="checkbox" id="be-chk-difficulty"><span>修改 难度</span></label>
+      <select class="fs be-input" id="be-difficulty"><option value="t0">t0 困难</option><option value="t1">t1 高级</option><option value="t2" selected>t2 中级</option><option value="t3">t3 初级</option></select>
+    </div>
+    <div class="be-row">
+      <label class="be-check"><input type="checkbox" id="be-chk-status"><span>修改 状态</span></label>
+      <select class="fs be-input" id="be-status">
+        <option value="pending">待分配</option>
+        <option value="inprogress">制作中</option>
+        <option value="done">已完成</option>
+      </select>
+    </div>
+    <div class="be-row">
+      <label class="be-check"><input type="checkbox" id="be-chk-due_date"><span>修改 截止日期</span></label>
+      <input class="fi be-input" type="date" id="be-due_date">
+    </div>
+    <div class="err-msg" id="be-err"></div>
+    <div class="modal-row">
+      <button class="btn-sec" onclick="closeBatchEditModal()">取消</button>
+      <button class="btn-p" id="be-confirm" style="flex:1;margin-top:0" onclick="applyBatchEdit()">确认修改</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===== MODALS ===== -->
+<!-- Score Rules Modal -->
+<div class="overlay" id="score-rules-overlay" onclick="if(event.target===this)closeScoreRules()">
+  <div class="modal">
+    <div class="modal-title">难度分值设置</div>
+    <div style="display:flex;flex-direction:column;gap:14px;margin-bottom:4px">
+      <div style="display:flex;align-items:center;justify-content:space-between"><span style="font-size:14px;font-weight:600">t0 困难</span><input type="number" id="sr-t0" step="0.25" min="0" class="fi" style="width:90px;text-align:right;padding:7px 10px"></div>
+      <div style="display:flex;align-items:center;justify-content:space-between"><span style="font-size:14px;font-weight:600">t1 高级</span><input type="number" id="sr-t1" step="0.25" min="0" class="fi" style="width:90px;text-align:right;padding:7px 10px"></div>
+      <div style="display:flex;align-items:center;justify-content:space-between"><span style="font-size:14px;font-weight:600">t2 中级</span><input type="number" id="sr-t2" step="0.25" min="0" class="fi" style="width:90px;text-align:right;padding:7px 10px"></div>
+      <div style="display:flex;align-items:center;justify-content:space-between"><span style="font-size:14px;font-weight:600">t3 初级</span><input type="number" id="sr-t3" step="0.25" min="0" class="fi" style="width:90px;text-align:right;padding:7px 10px"></div>
+    </div>
+    <div class="modal-row">
+      <button class="btn-sec" onclick="closeScoreRules()">取消</button>
+      <button class="btn-p" style="flex:1;margin-top:0" onclick="saveScoreRules()">保存</button>
+    </div>
+  </div>
+</div>
+
+<!-- AB Detail Modal -->
+<div class="overlay" id="ab-detail-overlay" onclick="if(event.target===this)closeAbDetail()">
+  <div class="modal" style="max-width:600px;width:92vw;max-height:80vh;display:flex;flex-direction:column;padding:24px;gap:0">
+    <div style="display:flex;align-items:center;gap:12px;margin-bottom:20px;flex-shrink:0">
+      <div id="ab-detail-av" class="ab-avatar" style="width:36px;height:36px;font-size:14px;border-radius:10px"></div>
+      <span style="font-size:15px;font-weight:800;letter-spacing:-.02em;flex:1" id="ab-detail-title"></span>
+      <button onclick="closeAbDetail()" style="border:none;background:none;color:var(--t3);cursor:pointer;font-size:22px;line-height:1;padding:2px 6px">×</button>
+    </div>
+    <div id="ab-detail-content" style="overflow-y:auto;flex:1;min-height:0"></div>
+  </div>
+</div>
+
+<!-- Tag Editor Modal -->
+<div class="overlay" id="tag-editor-overlay" onclick="if(event.target===this)closeTagEditor()">
+  <div class="modal" style="max-width:380px">
+    <div class="modal-title">编辑快捷标签</div>
+    <div id="tag-editor-list" style="margin-bottom:10px"></div>
+    <div style="display:flex;gap:8px;margin-bottom:4px">
+      <input class="fi" id="tag-editor-new" placeholder="新增标签文案..." style="flex:1;font-size:13px">
+      <button onclick="addQuickTag()" style="padding:8px 14px;border-radius:10px;border:none;background:var(--blue);color:#fff;font-size:13px;font-weight:600;cursor:pointer;font-family:inherit">添加</button>
+    </div>
+    <div class="modal-row" style="margin-top:12px">
+      <button class="btn-sec" onclick="closeTagEditor()">取消</button>
+      <button class="btn-p" style="flex:1;margin-top:0" onclick="saveQuickTags()">保存</button>
+    </div>
+  </div>
+</div>
+
+<!-- API Config Modal -->
+<div class="overlay" id="api-config-overlay" onclick="if(event.target===this)closeApiConfig()">
+  <div class="modal" style="max-width:400px">
+    <div class="modal-title">DeepSeek API 配置</div>
+    <div class="fg">
+      <label class="fl">API Key</label>
+      <input class="fi" type="password" id="api-key-input" placeholder="sk-..." style="font-family:monospace;font-size:12px;letter-spacing:.04em">
+    </div>
+    <div style="font-size:11px;color:var(--t3);line-height:1.6;margin-bottom:4px">Key 存储于 Supabase settings 表，仅限内部工具使用。留空并保存可清除 Key。</div>
+    <div class="modal-row">
+      <button class="btn-sec" onclick="closeApiConfig()">取消</button>
+      <button class="btn-p" style="flex:1;margin-top:0" onclick="saveApiKey()">保存</button>
+    </div>
+  </div>
+</div>
+
+<!-- Health Config Modal -->
+<div class="overlay" id="health-config-overlay" onclick="if(event.target===this)closeHealthConfig()">
+  <div class="modal">
+    <div class="modal-title">健康度阈值设置</div>
+    <div class="fg"><label class="fl">健康 ROI 下限</label><input class="fi" type="number" id="hc-high" step="0.1" min="0" placeholder="例如 1.5"></div>
+    <div class="fg"><label class="fl">及格 ROI 下限</label><input class="fi" type="number" id="hc-mid" step="0.1" min="0" placeholder="例如 1.0"></div>
+    <div style="font-size:12px;color:var(--t3);line-height:1.6">低于及格阈值会标记为不健康。保存后会重新计算任务行和能力画像。</div>
+    <div class="modal-row">
+      <button class="btn-sec" onclick="closeHealthConfig()">取消</button>
+      <button class="btn-p" style="flex:1;margin-top:0" onclick="saveHealthConfig()">保存</button>
+    </div>
+  </div>
+</div>
+
+<!-- Login Modal -->
+<div class="overlay" id="login-overlay">
+  <div class="modal">
+    <div class="modal-title">登录工作台</div>
+    <div class="fg"><label class="fl">账号</label><input class="fi" type="text" id="l-user" placeholder="输入账号名"></div>
+    <div class="fg"><label class="fl">密码</label><input class="fi" type="password" id="l-pwd" placeholder="输入密码"></div>
+    <div class="err-msg" id="l-err"></div>
+    <div class="modal-row">
+      <button class="btn-sec" onclick="closeLogin()">取消</button>
+      <button class="btn-p" style="flex:1;margin-top:0" onclick="doLogin()">登录</button>
+    </div>
+  </div>
+</div>
+
+<!-- Edit Account Modal -->
+<div class="overlay" id="edit-account-overlay" onclick="if(event.target===this)closeEditAccount()">
+  <div class="modal">
+    <div class="modal-title" id="ea-modal-title">编辑产品账号</div>
+    <div class="fg"><label class="fl">产品名称</label><input class="fi" type="text" id="ea-name" placeholder="输入产品名称"></div>
+    <div class="fg"><label class="fl">初始积分</label><input class="fi" type="number" id="ea-quota" min="0" placeholder="初始积分总量"></div>
+    <div class="fg"><label class="fl">剩余积分</label><input class="fi" type="number" id="ea-remain" min="0" placeholder="当前剩余积分"></div>
+    <div class="err-msg" id="ea-err"></div>
+    <div class="modal-row">
+      <button class="btn-sec" onclick="closeEditAccount()">取消</button>
+      <button class="btn-p" style="flex:1;margin-top:0" onclick="saveEditAccount()">保存</button>
+    </div>
+  </div>
+</div>
+
+<!-- Team Management Modal (super admin only) -->
+<div class="overlay" id="team-mgr-overlay" onclick="if(event.target===this)closeTeamMgr()">
+  <div class="modal" style="max-width:480px">
+    <div class="modal-title">团队管理</div>
+    <div id="tm-list" style="max-height:300px;overflow-y:auto;margin-bottom:14px"></div>
+    <div style="border-top:1px solid var(--sep2);padding-top:12px">
+      <div style="font-size:12px;font-weight:700;color:var(--t2);margin-bottom:8px">新建团队</div>
+      <div style="display:flex;gap:8px">
+        <div class="fg" style="flex:1"><label class="fl">团队名</label><input class="fi" type="text" id="tm-new-name" placeholder="如：抖音6组"></div>
+        <div class="fg" style="width:84px"><label class="fl">配额</label><input class="fi" type="number" id="tm-new-quota" min="0" placeholder="0"></div>
+        <div class="fg" style="width:56px"><label class="fl">颜色</label><input class="fi" type="color" id="tm-new-color" value="#3B82F6" style="padding:2px;height:38px"></div>
+      </div>
+      <div class="err-msg" id="tm-err"></div>
+      <div class="modal-row">
+        <button class="btn-sec" onclick="closeTeamMgr()">关闭</button>
+        <button class="btn-p" style="flex:1;margin-top:0" onclick="saveNewTeam()">新建</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- User Management Modal -->
+<div class="overlay" id="user-mgr-overlay" onclick="if(event.target===this)closeUserMgr()">
+  <div class="modal" style="max-width:460px">
+    <div class="modal-title">人员管理</div>
+    <div id="um-list" style="max-height:260px;overflow-y:auto;margin-bottom:14px"></div>
+    <div style="border-top:1px solid var(--sep2);padding-top:12px">
+      <div style="font-size:12px;font-weight:700;color:var(--t2);margin-bottom:8px">新增人员</div>
+      <div style="display:flex;gap:8px">
+        <div class="fg" style="flex:1"><label class="fl">账号</label><input class="fi" type="text" id="um-username" placeholder="登录账号"></div>
+        <div class="fg" style="flex:1"><label class="fl">初始密码</label><input class="fi" type="text" id="um-pwd" placeholder="初始密码"></div>
+      </div>
+      <div style="display:flex;gap:8px">
+        <div class="fg" style="flex:1"><label class="fl">姓名</label><input class="fi" type="text" id="um-name" placeholder="显示姓名"></div>
+        <div class="fg" style="width:104px"><label class="fl">角色</label>
+          <select class="fi" id="um-role">
+            <option value="member">组员</option>
+            <option value="editor">编导</option>
+            <option value="admin">管理员</option>
+            <option value="viewer">领导</option>
+          </select>
+        </div>
+        <div class="fg" style="width:56px"><label class="fl">颜色</label><input class="fi" type="color" id="um-color" value="#3B82F6" style="padding:2px;height:38px"></div>
+      </div>
+      <div style="display:flex;gap:8px">
+        <div class="fg" style="flex:1"><label class="fl">所属团队</label>
+          <select class="fi" id="um-team"></select>
+        </div>
+      </div>
+      <div class="err-msg" id="um-err"></div>
+      <div class="modal-row">
+        <button class="btn-sec" onclick="closeUserMgr()">关闭</button>
+        <button class="btn-p" style="flex:1;margin-top:0" onclick="saveNewUser()">添加</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- New Task Modal -->
+<div class="overlay" id="new-task-overlay">
+  <div class="modal modal-wide">
+    <div class="modal-title">新建任务</div>
+    <div class="fg"><label class="fl">任务名称 *</label><input class="fi" type="text" id="nt-name" placeholder="输入素材 / 任务名称"></div>
+    <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px">
+      <div class="fg"><label class="fl">所属项目</label><select class="fs" id="nt-product"><option value="">请选择</option></select></div>
+      <div class="fg"><label class="fl">素材类型</label>
+        <select class="fs" id="nt-mtype"><option value="">请选择</option><option>口播</option><option>AI开头</option><option>AI成片</option><option>AI产拍</option><option>AI片段1比1</option><option>TVC成片</option><option>TVC种草镜头</option><option>图片</option><option>短剧</option><option>其他</option></select>
+      </div>
+      <div class="fg"><label class="fl">任务分类 *</label>
+        <select class="fs" id="nt-kind"><option value="">请选择</option><option>成片</option><option>素材</option></select>
+      </div>
+    </div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+      <div class="fg"><label class="fl">难度</label>
+        <select class="fs" id="nt-diff"><option value="t0">t0 困难</option><option value="t1">t1 高级</option><option value="t2" selected>t2 中级</option><option value="t3">t3 初级</option></select>
+      </div>
+      <div class="fg"><label class="fl">下单条数</label><input class="fi" type="number" id="nt-qty" min="1" value="1" placeholder="1"></div>
+    </div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+      <div class="fg"><label class="fl">下单人</label><input class="fi" type="text" id="nt-orderer" placeholder="编导姓名"></div>
+      <div class="fg"><label class="fl">截止日期</label><input class="fi" type="date" id="nt-due"></div>
+    </div>
+    <div class="fg"><label class="fl">分配给</label><select class="fs" id="nt-assignee"><option value="">暂不分配</option></select></div>
+    <div class="fg"><label class="fl">上传图片 / 视频</label><input class="fi" type="file" id="nt-attachment" accept="image/*,video/*"></div>
+    <div class="fg"><label class="fl">备注 / 脚本</label><textarea class="fi" id="nt-notes" placeholder="脚本内容或补充说明"></textarea></div>
+    <div class="err-msg" id="nt-err"></div>
+    <div class="modal-row">
+      <button class="btn-sec" onclick="closeNewTask()">取消</button>
+      <button class="btn-p" style="flex:1;margin-top:0" onclick="createTask()">创建任务</button>
+    </div>
+  </div>
+</div>
+
+<!-- CSV Import Modal -->
+<div class="overlay" id="csv-import-overlay" onclick="if(event.target===this)closeCsvImport()">
+  <div class="modal modal-wide">
+    <div class="modal-title" id="ci-modal-title">批量导入成片</div>
+    <div class="fg"><label class="fl" id="ci-file-label">选择成片CSV文件（GBK编码）</label><input class="fi" type="file" id="ci-file" accept=".csv" onchange="previewCsvImport()"></div>
+    <div id="ci-preview" style="font-size:13px;color:var(--t2);min-height:36px;padding:8px 0;line-height:1.8"></div>
+    <div class="err-msg" id="ci-err"></div>
+    <div class="modal-row">
+      <button class="btn-sec" onclick="closeCsvImport()">取消</button>
+      <button class="btn-p" id="ci-confirm" style="flex:1;margin-top:0" disabled onclick="doCsvImport()">开始导入</button>
+    </div>
+  </div>
+</div>
+
+<!-- URL Picker Modal -->
+<div class="overlay" id="url-picker-overlay" onclick="if(event.target===this)closeUrlPicker()">
+  <div class="modal" style="width:340px">
+    <div class="modal-title">选择打开的链接</div>
+    <div id="url-picker-list" style="display:flex;flex-direction:column;gap:8px"></div>
+    <div class="modal-row"><button class="btn-sec" onclick="closeUrlPicker()">取消</button></div>
+  </div>
+</div>
+
+<!-- Cost Tasks Preview Modal -->
+<div class="overlay" id="cost-tasks-overlay">
+  <div class="modal modal-wide">
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px">
+      <div style="font-size:11px;font-weight:600;color:var(--t3);text-transform:uppercase;letter-spacing:.07em">消耗任务明细</div>
+      <button class="icon-btn" onclick="closeCostTasks()">✕</button>
+    </div>
+    <div id="cost-tasks-summary" style="font-size:12px;color:var(--t2);margin-bottom:14px"></div>
+    <div id="cost-tasks-body"></div>
+  </div>
+</div>
+
+<!-- Workload Detail Modal -->
+<div class="overlay" id="workload-detail-overlay" onclick="if(event.target===this)closeWorkloadDetail()">
+  <div class="modal modal-wide">
+    <div class="modal-title" id="workload-detail-title"></div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px">
+      <div><div style="font-size:11px;font-weight:700;color:var(--t2);margin-bottom:8px;text-transform:uppercase;letter-spacing:.06em">按难度</div><div id="workload-detail-diff"></div></div>
+      <div><div style="font-size:11px;font-weight:700;color:var(--t2);margin-bottom:8px;text-transform:uppercase;letter-spacing:.06em">按产品</div><div id="workload-detail-product"></div></div>
+    </div>
+    <div class="modal-row"><button class="btn-sec" onclick="closeWorkloadDetail()">关闭</button></div>
+  </div>
+</div>
+
+<!-- Difficulty Detail Modal -->
+<div class="overlay" id="diff-detail-overlay" onclick="if(event.target===this)closeDifficultyDetail()">
+  <div class="modal modal-wide">
+    <div class="modal-title" id="diff-detail-title"></div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px">
+      <div><div style="font-size:11px;font-weight:700;color:var(--t2);margin-bottom:8px;text-transform:uppercase;letter-spacing:.06em">按人员</div><div id="diff-detail-members"></div></div>
+      <div><div style="font-size:11px;font-weight:700;color:var(--t2);margin-bottom:8px;text-transform:uppercase;letter-spacing:.06em">按产品</div><div id="diff-detail-products"></div></div>
+    </div>
+    <div class="modal-row"><button class="btn-sec" onclick="closeDifficultyDetail()">关闭</button></div>
+  </div>
+</div>
+
+<!-- Task Detail Modal -->
+<div class="overlay" id="task-detail-overlay">
+  <div class="modal modal-wide">
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px">
+      <div style="font-size:11px;font-weight:600;color:var(--t3);text-transform:uppercase;letter-spacing:.07em">任务详情</div>
+      <button class="icon-btn" onclick="closeTaskDetail()">✕</button>
+    </div>
+    <div id="task-detail-body"></div>
+  </div>
+</div>
+
+<!-- ===== JAVASCRIPT ===== -->
+<script src="assets/app.js"></script>
+</body>
+</html>
