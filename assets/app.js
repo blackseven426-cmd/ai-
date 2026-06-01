@@ -381,9 +381,9 @@ function renderTeamSwitcher(){
     const dot=it.color?`<span class="ts-dot" style="background:${esc(it.color)}"></span>`:'';
     return `<button class="ts-btn${active}" onclick="setTeamFilter('${it.id}')" title="${esc(it.label)}">${dot}<span>${esc(it.label)}</span></button>`;
   }).join('');
-  // 独立的齿轮按钮（团队管理）— 仅超管显示
-  const gearBtn=document.getElementById('team-mgr-btn');
-  if(gearBtn) gearBtn.style.display=isSuperAdmin()?'flex':'none';
+  // 团队管理导航按钮 — 仅超管显示
+  const gearBtn=document.getElementById('team-mgr-nav');
+  if(gearBtn) gearBtn.style.display=isSuperAdmin()?'':'none';
 }
 async function setTeamFilter(val){
   currentTeamFilter=val===''?null:parseInt(val);
@@ -2728,8 +2728,9 @@ function applyUser(user){
   const _oplogBtn=document.getElementById('oplog-nav-btn');
   const _oplogVisible=(user.team_id==null&&user.role==='admin');
   if(_oplogBtn)_oplogBtn.style.display=_oplogVisible?'':'none';
+  // 管理分区在 admin 及以上可见（团队/人员/日志至少一个会展示）
   const _navMgmt=document.getElementById('nav-mgmt-label');
-  if(_navMgmt)_navMgmt.style.display=_oplogVisible?'':'none';
+  if(_navMgmt)_navMgmt.style.display=(user.role==='admin')?'':'none';
   if(user.role==='admin'){
     document.getElementById('export-report-btn').style.display='inline-flex';
     document.getElementById('pq-edit-btn').style.display='inline-block';
@@ -2739,7 +2740,7 @@ function applyUser(user){
     document.getElementById('batch-edit-all-btn').style.display='inline-flex';
     document.getElementById('score-edit-btn').style.display='';
     document.getElementById('ab-api-btn').style.display='';
-    document.getElementById('user-mgr-btn').style.display='inline-flex';
+    document.getElementById('user-mgr-nav').style.display='';
   }
   if(user.role==='editor'){
     document.getElementById('my-orders-btn').style.display='inline-flex';
