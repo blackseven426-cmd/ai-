@@ -577,14 +577,15 @@ html[data-theme=light] body{
 button,input,select,textarea{font-family:inherit}
 #loading-bar{height:3px;background:linear-gradient(90deg,#0071E3,#30D158);box-shadow:0 0 18px rgba(0,113,227,.28)}
 header{
-  width:236px;
+  width:auto;
   background:linear-gradient(180deg,rgba(31,29,24,.96),rgba(25,23,19,.96));
-  border-right:1px solid var(--sep);
-  box-shadow:1px 0 0 rgba(0,0,0,.18),16px 0 44px rgba(0,0,0,.10);
-  padding:18px 12px;
-  gap:16px;
+  border-right:none;
+  border-bottom:1px solid var(--sep);
+  box-shadow:0 1px 0 rgba(0,0,0,.18),0 16px 44px rgba(0,0,0,.10);
+  padding:0 20px;
+  gap:18px;
 }
-html[data-theme=light] header{background:rgba(255,253,248,.85);border-right:1px solid var(--line,var(--sep));box-shadow:1px 0 0 rgba(83,73,56,.06),16px 0 44px rgba(83,73,56,.05)}
+html[data-theme=light] header{background:rgba(255,253,248,.92);border-bottom:1px solid var(--line,var(--sep));box-shadow:0 1px 0 rgba(83,73,56,.06),0 16px 44px rgba(83,73,56,.05)}
 .main{margin-left:0;margin-top:60px;padding:24px 28px 48px;transition:none}
 body.sidebar-collapsed .main{margin-left:0;margin-top:60px}
 #sidebar-tab{
