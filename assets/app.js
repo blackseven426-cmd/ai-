@@ -975,7 +975,6 @@ function renderTaskRow(t,i){
   const asgn=t.assignee;
   const _rowUrls=parseTaskUrls(t.task_url);
   const hasUrl=_rowUrls.length>0;
-  const initial=(t.product||t.name||'?').slice(0,2);
   // stats
   let statsHtml='';
   if(t.status==='done'){
@@ -985,36 +984,41 @@ function renderTaskRow(t,i){
     if(c>0){
       const fmtN=n=>n>=10000?(n/10000).toFixed(1).replace(/\.0$/,'')+'万':Math.round(n).toLocaleString();
       const roiCls=roi!=null&&roi<1?'roi warn':'roi';
-      statsHtml=`<div class="ac-stats">
-        <div class="ac-stat cost"><span>消耗</span><b>¥${fmtN(c)}</b></div>
-        <div class="ac-stat pay"><span>成交</span><b>¥${p>0?fmtN(p):'0'}</b></div>
-        <div class="ac-stat ${roiCls}"><span>ROI</span><b>${roi!=null?roi.toFixed(2):'—'}</b></div>
+      statsHtml=`<div class="tk-stats">
+        <div class="tk-stat cost"><span>消耗</span><b>¥${fmtN(c)}</b></div>
+        <div class="tk-stat pay"><span>成交</span><b>¥${p>0?fmtN(p):'0'}</b></div>
+        <div class="tk-stat ${roiCls}"><span>ROI</span><b>${roi!=null?roi.toFixed(2):'—'}</b></div>
       </div>`;
     }
   }
-  // meta chips
+  // meta line (compact, one line)
   const metaChips=[
-    t.task_kind?`<span class="ac-meta-item">${esc(t.task_kind)}</span>`:'',
-    t.difficulty?`<span class="ac-meta-item bd ${DC[t.difficulty]||''}">${esc(DL[t.difficulty]||t.difficulty)}</span>`:'',
-    t.product?`<span class="ac-meta-item">${esc(t.product)}</span>`:'',
-    asgn?`<span class="ac-meta-item"><span class="ac-dot" style="background:${asgn.color}"></span>${esc(asgn.display_name)}</span>`:`<span class="ac-meta-item" style="color:var(--t3)">未分配</span>`,
-    taskQty(t)>1?`<span class="ac-meta-item">×${taskQty(t)} 单</span>`:'',
-    t.due_date?`<span class="ac-meta-item due">截止 ${fmtShortDate(t.due_date)}</span>`:'',
+    t.task_kind?`<span class="tk-chip kind-${t.task_kind==='成片'?'film':'mat'}">${esc(t.task_kind)}</span>`:'',
+    t.difficulty?`<span class="tk-chip bd ${DC[t.difficulty]||''}">${esc(DL[t.difficulty]||t.difficulty)}</span>`:'',
+    taskQty(t)>1?`<span class="tk-chip qty">×${taskQty(t)}</span>`:'',
+    t.product?`<span class="tk-chip prod">${esc(t.product)}</span>`:'',
   ].filter(Boolean).join('');
+  // bottom row: assignee + due
+  const asgnHtml=asgn
+    ?`<span class="tk-assignee"><span class="tk-av" style="background:${asgn.color}">${esc(asgn.display_name[0])}</span>${esc(asgn.display_name)}</span>`
+    :`<span class="tk-assignee unassigned">· 未分配</span>`;
+  const dueHtml=t.due_date?`<span class="tk-due">${fmtShortDate(t.due_date)}</span>`:'';
   const _bSel=_batchSelected.has(t.id);
   const _bCls=_bSel?' batch-selected':'';
-  return `<div class="asset-card task-card-v ${statusCls}${_bCls}" onclick="handleTaskClick(${t.id})"${hasUrl?' title="单击详情 / 双击打开链接"':''}>
-    <div class="thumb">
-      <span class="tc-status-chip">${sl}</span>
-      <span class="tc-initial">${esc(initial)}</span>
-      ${hasUrl?`<button class="tc-link" onclick="event.stopPropagation();openTaskUrls(${t.id})" title="${_rowUrls.length>1?'选择素材链接':'打开素材链接'}">↗</button>`:''}
-      ${_batchMode?`<div class="t-batch-check ${_bSel?'on':''}">${_bSel?'✓':''}</div>`:''}
+  return `<div class="task-card ${statusCls}${_bCls}" onclick="handleTaskClick(${t.id})"${hasUrl?' title="单击详情 / 双击打开链接"':''}>
+    <span class="tk-accent"></span>
+    ${_batchMode?`<div class="tk-batch ${_bSel?'on':''}">${_bSel?'✓':''}</div>`:''}
+    <div class="tk-head">
+      <span class="tk-status">${sl}</span>
+      ${hasUrl?`<button class="tk-link" onclick="event.stopPropagation();openTaskUrls(${t.id})" title="${_rowUrls.length>1?'选择素材链接':'打开素材链接'}">↗</button>`:''}
     </div>
-    <div class="ac-body">
-      <div class="ac-title" title="${esc(taskBoardTitle(t))}">${esc(taskBoardTitle(t))}</div>
-      <div class="ac-meta">${metaChips}</div>
-      ${statsHtml}
+    <div class="tk-title" title="${esc(taskBoardTitle(t))}">${esc(taskBoardTitle(t))}</div>
+    ${metaChips?`<div class="tk-meta">${metaChips}</div>`:''}
+    <div class="tk-foot">
+      ${asgnHtml}
+      ${dueHtml}
     </div>
+    ${statsHtml}
   </div>`;
 }
 let taskSort='latest';
