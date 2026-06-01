@@ -755,28 +755,26 @@ html[data-theme=dark] .qc-stat{background:rgba(255,255,255,.055)}
 .log-wrap tbody td{border-top:1px solid var(--sep2)}
 .log-wrap tbody tr:hover td{background:rgba(0,113,227,.045)}
 .modal{
-  border-radius:24px;
-  background:rgba(255,255,255,.88);
-  border-color:rgba(0,0,0,.1);
-  box-shadow:0 40px 100px rgba(0,0,0,.22),0 1px 0 rgba(255,255,255,.8) inset;
+  border-radius:18px;
+  background:var(--bg2);
+  border:1px solid var(--sep);
+  box-shadow:var(--soft-shadow,0 40px 100px rgba(0,0,0,.18));
   animation:modalIn .28s var(--ease-apple) both;
 }
-html[data-theme=dark] .modal{background:rgba(29,29,31,.94);border-color:rgba(255,255,255,.12);box-shadow:0 40px 100px rgba(0,0,0,.6)}
-.overlay{background:rgba(0,0,0,.36);backdrop-filter:saturate(180%) blur(22px);-webkit-backdrop-filter:saturate(180%) blur(22px)}
-.btn-sec{border-radius:999px;background:rgba(0,0,0,.045);border-color:transparent}
-.btn-sec:hover{background:rgba(0,0,0,.075)}
-html[data-theme=dark] .btn-sec{background:rgba(255,255,255,.07)}
-.task-attachment{border-radius:16px;background:#000}
+.overlay{background:rgba(0,0,0,.32);backdrop-filter:saturate(180%) blur(14px);-webkit-backdrop-filter:saturate(180%) blur(14px)}
+.btn-sec{border-radius:999px;background:var(--bg3);border-color:var(--sep2);color:var(--t1)}
+.btn-sec:hover{background:var(--bg4)}
+.task-attachment{border-radius:16px;background:var(--bg3)}
 .task-attachment img,.task-attachment video{max-height:320px}
 .ov-bento{gap:16px}
 .ov-card::after{width:2px}
 .ov-kpi{padding:24px 26px}
 .ov-kpi-glow{opacity:.08}
 #mobile-topbar,#mobile-bottomnav{
-  background:rgba(29,29,31,.92);
-  border-color:rgba(255,255,255,.08);
+  background:var(--bg2);
+  border-color:var(--sep);
 }
-.mobile-brand{color:#F5F5F7!important;background:none!important;-webkit-text-fill-color:currentColor!important}
+.mobile-brand{color:var(--t1)!important;background:none!important;-webkit-text-fill-color:currentColor!important}
 @keyframes modalIn{from{opacity:0;transform:translateY(18px) scale(.985)}to{opacity:1;transform:translateY(0) scale(1)}}
 
 /* ===== Overview cockpit layout ===== */
@@ -1342,3 +1340,42 @@ html[data-theme=dark] .bento-zone .ov-money-card{background:rgba(236,232,222,.04
 .tk-batch{position:absolute;top:10px;right:10px;width:18px;height:18px;border-radius:4px;background:var(--bg3);border:1px solid var(--sep);color:var(--t1);font-size:10.5px;font-weight:900;display:grid;place-items:center;z-index:1}
 .tk-batch.on{background:var(--blue);color:#fff;border-color:var(--blue)}
 .task-card.batch-selected{outline:2px solid var(--blue);outline-offset:-2px}
+
+/* ===== STEP 7: mobile responsive polish ===== */
+@media(max-width:900px){
+  .bento-zone{padding:14px 14px 16px;margin-bottom:12px;border-radius:14px}
+  .zone-head{margin-bottom:10px}
+  .task-grid{grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px}
+}
+@media(max-width:640px){
+  .main{padding:14px 12px 80px}
+  .bento-zone{padding:12px;border-radius:12px}
+  .task-grid{grid-template-columns:1fr;gap:8px}
+  .task-card{padding:10px 12px 10px 16px;gap:6px}
+  .tk-title{font-size:13.5px}
+  .tk-stats{flex-wrap:wrap;gap:8px 14px}
+  /* stat grids collapse to 2-col on phone */
+  .stat-grid{grid-template-columns:repeat(2,1fr)!important;gap:8px}
+  .stat-card{padding:14px;border-radius:14px}
+  /* overview money strip stacks */
+  .overview-money-strip{grid-template-columns:1fr!important;gap:8px}
+  .overview-kpi-strip{grid-template-columns:repeat(2,1fr)!important}
+  /* quota cards single column */
+  .quota-cards{grid-template-columns:1fr!important}
+  /* page-actions hidden in mobile (theme button stays via floating? no — keep in flow) */
+  .page-actions{margin-bottom:8px}
+  /* modals full-width minus margin */
+  .modal{width:calc(100vw - 24px)!important;max-width:100vw;border-radius:14px;padding:18px}
+  .modal-wide{width:calc(100vw - 24px)!important}
+  /* toolbar wrap tighter */
+  .toolbar{gap:6px}
+  /* asset-sort dropdown shrinks */
+  .asset-sort-sel{font-size:11px}
+}
+@media(max-width:480px){
+  .task-list .task-group-head{font-size:11.5px}
+  .tk-foot{font-size:10.5px}
+  .tk-st{font-size:10.5px}
+  .ov-money-card strong{font-size:24px!important}
+  .ov-kpi-tile strong{font-size:30px!important}
+}
