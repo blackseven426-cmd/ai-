@@ -345,6 +345,7 @@ function renderAll(){
   renderLogs();
   renderTasks();
   if(document.getElementById('tab-ability')?.classList.contains('active'))renderAbilityTab();
+  if(document.getElementById('tab-assets')?.classList.contains('active'))renderAssetsView();
   updatePipeActive();
   updatePipeCounts();
   refreshCharts();
@@ -1256,6 +1257,60 @@ async function applyBatchEdit(){
   prog.textContent=`✓ 已修改 ${done} 条${failTxt}`;
   prog.style.background=fail?'var(--orange)':'var(--green,#22D47A)';
   setTimeout(()=>{prog.style.display='none';prog.style.background='';},3000);
+}
+
+// ════════════════════════════════════════════════════════════════
+// §10.5 ASSETS  —  素材库视图（redesign Step 4）
+// ════════════════════════════════════════════════════════════════
+let assetCatFilter='all';
+function setAssetCat(cat){
+  assetCatFilter=cat;
+  document.querySelectorAll('#tab-assets .category').forEach(b=>b.classList.toggle('on',b.dataset.assetCat===cat));
+  renderAssetsView();
+}
+function getAssetCandidates(){
+  return cachedTasks.filter(t=>(t.status==='done'||t.status==='archived')&&t.task_url);
+}
+function renderAssetsView(){
+  const grid=document.getElementById('asset-grid');
+  if(!grid)return;
+  const all=getAssetCandidates();
+  // counts
+  const setCount=(id,n)=>{const el=document.getElementById(id);if(el)el.textContent=n;};
+  setCount('asset-total-count',all.length);
+  setCount('asset-count-all',all.length);
+  setCount('asset-count-成片',all.filter(t=>t.task_kind==='成片').length);
+  setCount('asset-count-素材',all.filter(t=>t.task_kind==='素材').length);
+  setCount('asset-count-即梦',all.filter(t=>t.platform==='jiemeng').length);
+  setCount('asset-count-云管家',all.filter(t=>t.platform==='cloud').length);
+  setCount('asset-count-tapnow',all.filter(t=>t.platform==='tapnow').length);
+  // filter
+  let list=all;
+  if(assetCatFilter==='成片'||assetCatFilter==='素材')list=list.filter(t=>t.task_kind===assetCatFilter);
+  else if(assetCatFilter==='即梦')list=list.filter(t=>t.platform==='jiemeng');
+  else if(assetCatFilter==='云管家')list=list.filter(t=>t.platform==='cloud');
+  else if(assetCatFilter==='tapnow')list=list.filter(t=>t.platform==='tapnow');
+  // sort: latest first
+  list=[...list].sort((a,b)=>String(b.completed_at||b.due_date||'').localeCompare(String(a.completed_at||a.due_date||'')));
+  if(!list.length){grid.innerHTML='<div class="empty-state" style="grid-column:1/-1">暂无内容</div>';return;}
+  const pfName={jiemeng:'即梦',tapnow:'tapnow',cloud:'云管家'};
+  grid.innerHTML=list.slice(0,120).map(t=>{
+    const urls=parseTaskUrls(t.task_url);
+    const firstUrl=urls[0]||'';
+    const initial=(t.product||t.name||'?').slice(0,2);
+    const who=t.assignee?.display_name||'';
+    return `<a class="asset-card" ${firstUrl?`href="${esc(firstUrl)}" target="_blank" rel="noopener"`:'onclick="openTaskDetail('+t.id+')"'}>
+      <div class="thumb">${esc(initial)}</div>
+      <div class="ac-body">
+        <div class="ac-title" title="${esc(t.name)}">${esc(t.name)}</div>
+        <div class="ac-meta">
+          ${t.task_kind?`<span class="ac-meta-item">${esc(t.task_kind)}</span>`:''}
+          ${t.platform?`<span class="ac-meta-item">${esc(pfName[t.platform]||t.platform)}</span>`:''}
+          ${who?`<span class="ac-meta-item">${esc(who)}</span>`:''}
+        </div>
+      </div>
+    </a>`;
+  }).join('');
 }
 
 // ════════════════════════════════════════════════════════════════
@@ -4121,6 +4176,7 @@ function switchTab(name,idx){
   if(name==='score')requestAnimationFrame(()=>renderScoreTable());
   if(name==='ability')requestAnimationFrame(()=>renderAbilityTab());
   if(name==='oplog')requestAnimationFrame(()=>loadOpLogs());
+  if(name==='assets')requestAnimationFrame(()=>renderAssetsView());
 }
 let _kpiResizeTimer=null;
 window.addEventListener('resize',()=>{clearTimeout(_kpiResizeTimer);_kpiResizeTimer=setTimeout(updateCostCard,150);});
@@ -4196,7 +4252,7 @@ initChartsGrid();
     const s=localStorage.getItem('wb-tab');if(!s)return;
     const {name,idx}=JSON.parse(s);
     if(!name||name==='overview')return;
-    const navIdx=(name==='score'||name==='ability')?3:idx;
+    const navIdx=(name==='score'||name==='ability')?4:idx;
     switchTab(name,navIdx);setMobileTab(navIdx);
   }catch(e){}
 })();

@@ -12,7 +12,7 @@
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/cos-js-sdk-v5/dist/cos-js-sdk-v5.min.js"></script>
 <!-- ===== CSS ===== -->
-<link rel="stylesheet" href="assets/app.css?v=redesign-step3">
+<link rel="stylesheet" href="assets/app.css?v=redesign-step4">
 </head>
 <body>
 <div id="toast"></div>
@@ -35,8 +35,8 @@
   <div class="mbnav-inner">
     <button class="mbnav-btn active" id="mbnav-0" onclick="switchTab('overview',0);setMobileTab(0)"><span class="mbnav-icon">◈</span>总览</button>
     <button class="mbnav-btn" id="mbnav-1" onclick="switchTab('tasks',1);setMobileTab(1)"><span class="mbnav-icon">☰</span>看板</button>
-    <button class="mbnav-btn" id="mbnav-2" onclick="switchTab('credits',2);setMobileTab(2)"><span class="mbnav-icon">◎</span>积分</button>
-    <button class="mbnav-btn" id="mbnav-3" onclick="switchTab('ability',3);setMobileTab(3)" style="display:none"><span class="mbnav-icon">✦</span>成效</button>
+    <button class="mbnav-btn" id="mbnav-2" onclick="switchTab('credits',3);setMobileTab(2)"><span class="mbnav-icon">◎</span>积分</button>
+    <button class="mbnav-btn" id="mbnav-3" onclick="switchTab('ability',4);setMobileTab(3)" style="display:none"><span class="mbnav-icon">✦</span>成效</button>
   </div>
 </nav>
 
@@ -49,10 +49,11 @@
     <p class="nav-section-label">工作区</p>
     <button class="active" onclick="switchTab('overview',0)"><span class="nav-num">01</span>数据总览</button>
     <button onclick="switchTab('tasks',1)"><span class="nav-num">02</span>任务看板</button>
-    <button onclick="switchTab('credits',2)"><span class="nav-num">03</span>积分管理</button>
-    <button id="score-nav-btn" onclick="switchTab('ability',3)" style="display:none"><span class="nav-num">04</span>成效分析</button>
+    <button onclick="switchTab('assets',2)"><span class="nav-num">03</span>素材库</button>
+    <button onclick="switchTab('credits',3)"><span class="nav-num">04</span>积分管理</button>
+    <button id="score-nav-btn" onclick="switchTab('ability',4)" style="display:none"><span class="nav-num">05</span>成效分析</button>
     <p class="nav-section-label" id="nav-mgmt-label" style="display:none">管理</p>
-    <button id="oplog-nav-btn" onclick="switchTab('oplog',4)" style="display:none"><span class="nav-num">志</span>操作日志</button>
+    <button id="oplog-nav-btn" onclick="switchTab('oplog',5)" style="display:none"><span class="nav-num">志</span>操作日志</button>
   </div>
   <details class="notif-panel" id="notif-panel" style="display:none">
     <summary>
@@ -333,6 +334,30 @@
   </section><!-- end bento-zone paper -->
 </div>
 
+<!-- ===== TAB: 素材库 ===== -->
+<div class="tab" id="tab-assets">
+  <section class="bento-zone paper">
+    <div class="zone-head">
+      <span class="kicker">03 素材与成片</span>
+    </div>
+    <div class="library">
+      <aside class="library-side">
+        <div class="library-side-title"><span>分类</span><b id="asset-total-count">0</b></div>
+        <button class="category on" data-asset-cat="all" onclick="setAssetCat('all')"><span>全部内容</span><b id="asset-count-all">0</b></button>
+        <button class="category" data-asset-cat="成片" onclick="setAssetCat('成片')"><span>成片</span><b id="asset-count-成片">0</b></button>
+        <button class="category" data-asset-cat="素材" onclick="setAssetCat('素材')"><span>素材</span><b id="asset-count-素材">0</b></button>
+        <div class="library-side-title" style="margin-top:18px"><span>平台</span><b></b></div>
+        <button class="category" data-asset-cat="即梦" onclick="setAssetCat('即梦')"><span>即梦</span><b id="asset-count-即梦">0</b></button>
+        <button class="category" data-asset-cat="云管家" onclick="setAssetCat('云管家')"><span>云管家</span><b id="asset-count-云管家">0</b></button>
+        <button class="category" data-asset-cat="tapnow" onclick="setAssetCat('tapnow')"><span>tapnow</span><b id="asset-count-tapnow">0</b></button>
+      </aside>
+      <section class="asset-grid" id="asset-grid">
+        <div class="empty-state" style="grid-column:1/-1">加载中...</div>
+      </section>
+    </div>
+  </section>
+</div>
+
 <!-- ===== TAB: 积分 ===== -->
 <div class="tab" id="tab-credits">
   <div class="stat-grid" style="margin-bottom:24px">
@@ -411,8 +436,8 @@
 <!-- ===== TAB: 评分 ===== -->
 <div class="tab" id="tab-score">
   <div class="perf-seg" style="margin-bottom:18px">
-    <button onclick="switchTab('ability',3)">能力画像</button>
-    <button class="on" onclick="switchTab('score',3)">人员评分</button>
+    <button onclick="switchTab('ability',4)">能力画像</button>
+    <button class="on" onclick="switchTab('score',4)">人员评分</button>
   </div>
   <div class="toolbar" style="margin-bottom:16px">
     <div class="chips">
@@ -457,8 +482,8 @@
 <!-- ===== TAB: 能力画像 ===== -->
 <div class="tab" id="tab-ability">
   <div class="perf-seg" style="margin-bottom:18px">
-    <button class="on" onclick="switchTab('ability',3)">能力画像</button>
-    <button onclick="switchTab('score',3)">人员评分</button>
+    <button class="on" onclick="switchTab('ability',4)">能力画像</button>
+    <button onclick="switchTab('score',4)">人员评分</button>
   </div>
   <div class="toolbar" style="margin-bottom:20px">
     <div class="kind-filter-chips" style="display:flex;gap:4px;flex-shrink:0">
