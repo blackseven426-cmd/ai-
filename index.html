@@ -12,7 +12,7 @@
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/cos-js-sdk-v5/dist/cos-js-sdk-v5.min.js"></script>
 <!-- ===== CSS ===== -->
-<link rel="stylesheet" href="assets/app.css?v=redesign-step5">
+<link rel="stylesheet" href="assets/app.css?v=redesign-step6">
 </head>
 <body>
 <div id="toast"></div>
@@ -426,10 +426,12 @@
 
 <!-- ===== TAB: 评分 ===== -->
 <div class="tab" id="tab-score">
-  <div class="perf-seg" style="margin-bottom:18px">
-    <button onclick="switchTab('ability',3)">能力画像</button>
-    <button class="on" onclick="switchTab('score',3)">人员评分</button>
-  </div>
+  <section class="bento-zone paper">
+    <div class="zone-head"><span class="kicker">04 成效分析 · 人员评分</span></div>
+    <div class="perf-seg" style="margin-bottom:18px">
+      <button onclick="switchTab('ability',3)">能力画像</button>
+      <button class="on" onclick="switchTab('score',3)">人员评分</button>
+    </div>
   <div class="toolbar" style="margin-bottom:16px">
     <div class="chips">
       <button class="chip on" id="score-chip-week" onclick="setScoreDim('week',this)">按周</button>
@@ -468,14 +470,17 @@
       <tbody id="score-tbody"><tr><td colspan="7" style="text-align:center;padding:28px;color:var(--t3)">加载中...</td></tr></tbody>
     </table>
   </div>
+  </section>
 </div>
 
 <!-- ===== TAB: 能力画像 ===== -->
 <div class="tab" id="tab-ability">
-  <div class="perf-seg" style="margin-bottom:18px">
-    <button class="on" onclick="switchTab('ability',3)">能力画像</button>
-    <button onclick="switchTab('score',3)">人员评分</button>
-  </div>
+  <section class="bento-zone paper">
+    <div class="zone-head"><span class="kicker">04 成效分析 · 能力画像</span></div>
+    <div class="perf-seg" style="margin-bottom:18px">
+      <button class="on" onclick="switchTab('ability',3)">能力画像</button>
+      <button onclick="switchTab('score',3)">人员评分</button>
+    </div>
   <div class="toolbar" style="margin-bottom:20px">
     <div class="kind-filter-chips" style="display:flex;gap:4px;flex-shrink:0">
       <button class="chip on" data-kind="" onclick="setAdminKindFilter('')">全部</button>
@@ -504,26 +509,30 @@
   </div>
   <div id="ab-product-section" class="ab-section"></div>
   <div id="ab-mtype-section" class="ab-section"></div>
+  </section>
 </div>
 
 <!-- ===== TAB: 操作日志 ===== -->
 <div class="tab" id="tab-oplog">
-  <div class="toolbar" style="margin-bottom:16px">
-    <select id="oplog-team-sel" class="fs" onchange="loadOpLogs()" style="width:auto;padding:7px 14px;border-radius:20px;font-size:12px">
-      <option value="">全部团队</option>
-    </select>
-    <button onclick="loadOpLogs()" class="btn-sec" style="padding:7px 14px;font-size:12px">刷新</button>
-  </div>
-  <div class="log-wrap">
-    <table id="oplog-table">
-      <thead><tr>
-        <th>时间</th><th>操作人</th><th>团队</th><th>操作</th><th>对象</th><th>备注</th>
-      </tr></thead>
-      <tbody id="oplog-tbody">
-        <tr><td colspan="6" style="text-align:center;padding:28px;color:var(--t3)">点击「刷新」加载日志</td></tr>
-      </tbody>
-    </table>
-  </div>
+  <section class="bento-zone paper">
+    <div class="zone-head"><span class="kicker">日志 · 操作记录</span></div>
+    <div class="toolbar" style="margin-bottom:16px">
+      <select id="oplog-team-sel" class="fs" onchange="loadOpLogs()" style="width:auto;padding:7px 14px;border-radius:20px;font-size:12px">
+        <option value="">全部团队</option>
+      </select>
+      <button onclick="loadOpLogs()" class="btn-sec" style="padding:7px 14px;font-size:12px">刷新</button>
+    </div>
+    <div class="log-wrap">
+      <table id="oplog-table">
+        <thead><tr>
+          <th>时间</th><th>操作人</th><th>团队</th><th>操作</th><th>对象</th><th>备注</th>
+        </tr></thead>
+        <tbody id="oplog-tbody">
+          <tr><td colspan="6" style="text-align:center;padding:28px;color:var(--t3)">点击「刷新」加载日志</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
 </div>
 </div>
 
@@ -860,6 +869,6 @@
 </div>
 
 <!-- ===== JAVASCRIPT ===== -->
-<script src="assets/app.js?v=redesign-step5"></script>
+<script src="assets/app.js?v=redesign-step6"></script>
 </body>
 </html>
