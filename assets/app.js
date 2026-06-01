@@ -970,12 +970,11 @@ function taskMatchesBoardStatus(t,status){
   return t.status===status;
 }
 function renderTaskRow(t,i){
-  const sl=t.status==='pending'?(t.assignee?'待制作':'待分配'):t.status==='inprogress'?'制作中':'已完成';
   const statusCls='ts-'+(t.status==='pending'?(t.assignee?'readyto':'unassigned'):t.status);
   const asgn=t.assignee;
   const _rowUrls=parseTaskUrls(t.task_url);
   const hasUrl=_rowUrls.length>0;
-  // stats
+  // stats: inline single-line for done tasks with cost
   let statsHtml='';
   if(t.status==='done'){
     const _rs=t.stat_cost!=null?getTaskStatForRange(t):null;
@@ -983,40 +982,38 @@ function renderTaskRow(t,i){
     const roi=c>0?p/c:null;
     if(c>0){
       const fmtN=n=>n>=10000?(n/10000).toFixed(1).replace(/\.0$/,'')+'万':Math.round(n).toLocaleString();
-      const roiCls=roi!=null&&roi<1?'roi warn':'roi';
+      const roiCls=roi!=null&&roi<1?' warn':'';
       statsHtml=`<div class="tk-stats">
-        <div class="tk-stat cost"><span>消耗</span><b>¥${fmtN(c)}</b></div>
-        <div class="tk-stat pay"><span>成交</span><b>¥${p>0?fmtN(p):'0'}</b></div>
-        <div class="tk-stat ${roiCls}"><span>ROI</span><b>${roi!=null?roi.toFixed(2):'—'}</b></div>
+        <span class="tk-st"><i>消耗</i>¥${fmtN(c)}</span>
+        <span class="tk-st"><i>成交</i>¥${p>0?fmtN(p):'0'}</span>
+        <span class="tk-st roi${roiCls}"><i>ROI</i>${roi!=null?roi.toFixed(2):'—'}</span>
       </div>`;
     }
   }
-  // meta line (compact, one line)
-  const metaChips=[
+  // meta line: only the 2 important colored chips, rest as text separated by ·
+  const chips=[
     t.task_kind?`<span class="tk-chip kind-${t.task_kind==='成片'?'film':'mat'}">${esc(t.task_kind)}</span>`:'',
     t.difficulty?`<span class="tk-chip bd ${DC[t.difficulty]||''}">${esc(DL[t.difficulty]||t.difficulty)}</span>`:'',
-    taskQty(t)>1?`<span class="tk-chip qty">×${taskQty(t)}</span>`:'',
-    t.product?`<span class="tk-chip prod">${esc(t.product)}</span>`:'',
   ].filter(Boolean).join('');
+  const inlineText=[
+    t.product?esc(t.product):'',
+    taskQty(t)>1?`×${taskQty(t)}`:'',
+  ].filter(Boolean).join(' · ');
   // bottom row: assignee + due
   const asgnHtml=asgn
     ?`<span class="tk-assignee"><span class="tk-av" style="background:${asgn.color}">${esc(asgn.display_name[0])}</span>${esc(asgn.display_name)}</span>`
-    :`<span class="tk-assignee unassigned">· 未分配</span>`;
+    :`<span class="tk-assignee unassigned">未分配</span>`;
   const dueHtml=t.due_date?`<span class="tk-due">${fmtShortDate(t.due_date)}</span>`:'';
   const _bSel=_batchSelected.has(t.id);
   const _bCls=_bSel?' batch-selected':'';
   return `<div class="task-card ${statusCls}${_bCls}" onclick="handleTaskClick(${t.id})"${hasUrl?' title="单击详情 / 双击打开链接"':''}>
     <span class="tk-accent"></span>
     ${_batchMode?`<div class="tk-batch ${_bSel?'on':''}">${_bSel?'✓':''}</div>`:''}
-    <div class="tk-head">
-      <span class="tk-status">${sl}</span>
-      ${hasUrl?`<button class="tk-link" onclick="event.stopPropagation();openTaskUrls(${t.id})" title="${_rowUrls.length>1?'选择素材链接':'打开素材链接'}">↗</button>`:''}
-    </div>
     <div class="tk-title" title="${esc(taskBoardTitle(t))}">${esc(taskBoardTitle(t))}</div>
-    ${metaChips?`<div class="tk-meta">${metaChips}</div>`:''}
+    ${(chips||inlineText)?`<div class="tk-meta">${chips}${inlineText?`<span class="tk-text">${inlineText}</span>`:''}</div>`:''}
     <div class="tk-foot">
-      ${asgnHtml}
-      ${dueHtml}
+      <div class="tk-foot-l">${asgnHtml}${dueHtml}</div>
+      ${hasUrl?`<button class="tk-link" onclick="event.stopPropagation();openTaskUrls(${t.id})" title="${_rowUrls.length>1?'选择素材链接':'打开素材链接'}">↗</button>`:''}
     </div>
     ${statsHtml}
   </div>`;
@@ -1307,10 +1304,12 @@ function openTaskDetail(id){
     ['done','已完成'],
   ].map(([v,l])=>`<option value="${v}" ${task.status===v?'selected':''}>${l}</option>`).join('');
 
+  const kindOpts=`<option value="">未分类</option><option value="成片" ${task.task_kind==='成片'?'selected':''}>成片</option><option value="素材" ${task.task_kind==='素材'?'selected':''}>素材</option>`;
   const editRow=isAdmin?`<hr class="sep-line">
     <div style="font-size:11px;font-weight:600;color:var(--t3);text-transform:uppercase;letter-spacing:.07em;margin-bottom:10px">编辑任务</div>
-    <div class="task-edit-row" style="display:grid;grid-template-columns:1fr 1fr 1fr 1fr auto;gap:8px;align-items:end">
+    <div class="task-edit-row" style="display:grid;grid-template-columns:1fr 1fr 1fr 1fr 1fr auto;gap:8px;align-items:end">
       <div class="fg" style="margin:0"><label class="fl">状态</label><select class="fs" id="td-status">${statusOpts}</select></div>
+      <div class="fg" style="margin:0"><label class="fl">分类</label><select class="fs" id="td-kind">${kindOpts}</select></div>
       <div class="fg" style="margin:0"><label class="fl">难度</label><select class="fs" id="td-diff">${diffOpts}</select></div>
       <div class="fg" style="margin:0"><label class="fl">所属项目</label><select class="fs" id="td-product">${prodOpts}</select></div>
       <div class="fg" style="margin:0"><label class="fl">截止日期</label><input class="fi" type="date" id="td-due" value="${esc(task.due_date||'')}"></div>
@@ -1819,9 +1818,10 @@ async function saveTaskInfo(id){
   const status=document.getElementById('td-status').value;
   const diff=document.getElementById('td-diff').value;
   const prod=document.getElementById('td-product').value||null;
+  const kind=document.getElementById('td-kind')?.value||null;
   const due=document.getElementById('td-due').value||null;
   const t=cachedTasks.find(t=>t.id===id);
-  const patch={status,difficulty:diff,product:prod,due_date:due};
+  const patch={status,difficulty:diff,product:prod,task_kind:kind,due_date:due};
   if(status==='done'&&!t?.completed_at)patch.completed_at=new Date().toISOString();
   if(status!=='done')patch.completed_at=null;
   await sbRpc('task_update',{p_id:id,p_fields:patch});
