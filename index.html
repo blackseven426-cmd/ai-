@@ -10,8 +10,6 @@
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <script>(function(){const t=localStorage.getItem('wb-theme')||'light';document.documentElement.setAttribute('data-theme',t);})()</script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/gridstack@10.3.1/dist/gridstack.min.css">
-<script src="https://cdn.jsdelivr.net/npm/gridstack@10.3.1/dist/gridstack-all.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/cos-js-sdk-v5/dist/cos-js-sdk-v5.min.js"></script>
 <!-- ===== CSS ===== -->
 <link rel="stylesheet" href="assets/app.css">
@@ -48,11 +46,13 @@
     <span class="brand-name">AI中台</span>
   </div>
   <div class="seg" id="seg">
-    <button class="active" onclick="switchTab('overview',0)">数据总览</button>
-    <button onclick="switchTab('tasks',1)">任务看板</button>
-    <button onclick="switchTab('credits',2)">积分管理</button>
-    <button id="score-nav-btn" onclick="switchTab('ability',3)" style="display:none">成效分析</button>
-    <button id="oplog-nav-btn" onclick="switchTab('oplog',4)" style="display:none">操作日志</button>
+    <p class="nav-section-label">工作区</p>
+    <button class="active" onclick="switchTab('overview',0)"><span class="nav-num">01</span>数据总览</button>
+    <button onclick="switchTab('tasks',1)"><span class="nav-num">02</span>任务看板</button>
+    <button onclick="switchTab('credits',2)"><span class="nav-num">03</span>积分管理</button>
+    <button id="score-nav-btn" onclick="switchTab('ability',3)" style="display:none"><span class="nav-num">04</span>成效分析</button>
+    <p class="nav-section-label" id="nav-mgmt-label" style="display:none">管理</p>
+    <button id="oplog-nav-btn" onclick="switchTab('oplog',4)" style="display:none"><span class="nav-num">志</span>操作日志</button>
   </div>
   <details class="notif-panel" id="notif-panel" style="display:none">
     <summary>

@@ -2726,7 +2726,10 @@ function applyUser(user){
   document.getElementById('score-nav-btn').style.display='';
   document.getElementById('mbnav-3').style.display='';
   const _oplogBtn=document.getElementById('oplog-nav-btn');
-  if(_oplogBtn)_oplogBtn.style.display=(user.team_id==null&&user.role==='admin')?'':'none';
+  const _oplogVisible=(user.team_id==null&&user.role==='admin');
+  if(_oplogBtn)_oplogBtn.style.display=_oplogVisible?'':'none';
+  const _navMgmt=document.getElementById('nav-mgmt-label');
+  if(_navMgmt)_navMgmt.style.display=_oplogVisible?'':'none';
   if(user.role==='admin'){
     document.getElementById('export-report-btn').style.display='inline-flex';
     document.getElementById('pq-edit-btn').style.display='inline-block';
