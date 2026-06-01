@@ -4230,11 +4230,7 @@ function setMobileTab(idx){
   const orig=window.renderAll;
   window.renderAll=function(){if(orig)orig.apply(this,arguments);const av2=document.getElementById('user-av');if(btn&&av2&&av2.textContent!=='?')btn.textContent=av2.textContent;};
 })();
-(function(){
-  if(localStorage.getItem('sb-col')){
-    document.body.classList.add('sidebar-collapsed');
-    document.querySelector('header').classList.add('collapsed');
-    const t=document.getElementById('sidebar-tab');
-    if(t)t.textContent='›';
-  }
-})();
+// Sidebar collapse legacy (top-nav redesign no longer collapsible) — clear stale state
+localStorage.removeItem('sb-col');
+document.body.classList.remove('sidebar-collapsed');
+const _hdr=document.querySelector('header');if(_hdr)_hdr.classList.remove('collapsed');
