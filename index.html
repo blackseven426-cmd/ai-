@@ -12,7 +12,7 @@
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/cos-js-sdk-v5/dist/cos-js-sdk-v5.min.js"></script>
 <!-- ===== CSS ===== -->
-<link rel="stylesheet" href="assets/app.css?v=redesign-step7-mgmt">
+<link rel="stylesheet" href="assets/app.css?v=redesign-topnav">
 </head>
 <body>
 <div id="toast"></div>
@@ -46,29 +46,28 @@
     <span class="brand-name">AI中台</span>
   </div>
   <div class="seg" id="seg">
-    <p class="nav-section-label">工作区</p>
     <button class="active" onclick="switchTab('overview',0)"><span class="nav-num">01</span>数据总览</button>
     <button onclick="switchTab('tasks',1)"><span class="nav-num">02</span>任务看板</button>
     <button onclick="switchTab('credits',2)"><span class="nav-num">03</span>积分管理</button>
     <button id="score-nav-btn" onclick="switchTab('ability',3)" style="display:none"><span class="nav-num">04</span>成效分析</button>
-    <p class="nav-section-label" id="nav-mgmt-label" style="display:none">管理</p>
-    <button id="team-mgr-nav" onclick="openTeamMgr()" style="display:none"><span class="nav-num">团</span>团队管理</button>
-    <button id="user-mgr-nav" onclick="openUserMgr()" style="display:none"><span class="nav-num">人</span>人员管理</button>
+    <span class="nav-divider" id="nav-mgmt-label" style="display:none"></span>
+    <button id="team-mgr-nav" onclick="switchTab('team',5)" style="display:none"><span class="nav-num">团</span>团队管理</button>
+    <button id="user-mgr-nav" onclick="switchTab('people',6)" style="display:none"><span class="nav-num">人</span>人员管理</button>
     <button id="oplog-nav-btn" onclick="switchTab('oplog',4)" style="display:none"><span class="nav-num">志</span>操作日志</button>
   </div>
-  <details class="notif-panel" id="notif-panel" style="display:none">
-    <summary>
-      <span class="notif-title">通知</span>
-      <span class="notif-badge" id="notif-badge">0</span>
-    </summary>
-    <div class="notif-tools" id="notif-tools">
-      <button class="notif-read-all" onclick="markAllNotificationsRead(event)">一键已读</button>
-    </div>
-    <div class="notif-list" id="notif-list">
-      <div class="empty-state" style="padding:16px 8px;font-size:12px">暂无通知</div>
-    </div>
-  </details>
   <div class="hdr-right">
+    <details class="notif-panel" id="notif-panel" style="display:none">
+      <summary>
+        <span class="notif-title">通知</span>
+        <span class="notif-badge" id="notif-badge">0</span>
+      </summary>
+      <div class="notif-tools" id="notif-tools">
+        <button class="notif-read-all" onclick="markAllNotificationsRead(event)">一键已读</button>
+      </div>
+      <div class="notif-list" id="notif-list">
+        <div class="empty-state" style="padding:16px 8px;font-size:12px">暂无通知</div>
+      </div>
+    </details>
     <div id="team-switcher" class="team-switch"></div>
     <div id="guest-state"><button class="btn-login" onclick="openLogin()">登录</button></div>
     <div class="user-pill" id="user-pill" onclick="doLogout()">
@@ -534,6 +533,52 @@
     </div>
   </section>
 </div>
+
+<!-- ===== TAB: 团队管理 ===== -->
+<div class="tab" id="tab-team">
+  <section class="bento-zone paper">
+    <div class="zone-head"><span class="kicker">管理 · 团队管理</span></div>
+    <div id="tm-list" style="margin-bottom:18px"></div>
+    <div style="border-top:1px solid var(--sep2);padding-top:14px">
+      <div style="font-size:12px;font-weight:700;color:var(--t2);margin-bottom:10px">新建团队</div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <div class="fg" style="flex:1;min-width:180px;margin:0"><label class="fl">团队名</label><input class="fi" type="text" id="tm-new-name" placeholder="如：抖音6组"></div>
+        <div class="fg" style="width:100px;margin:0"><label class="fl">配额</label><input class="fi" type="number" id="tm-new-quota" min="0" placeholder="0"></div>
+        <div class="fg" style="width:72px;margin:0"><label class="fl">颜色</label><input class="fi" type="color" id="tm-new-color" value="#3B82F6" style="padding:2px;height:38px"></div>
+        <button class="btn-p" style="margin:0;align-self:flex-end;padding:9px 22px" onclick="saveNewTeam()">新建团队</button>
+      </div>
+      <div class="err-msg" id="tm-err" style="margin-top:8px"></div>
+    </div>
+  </section>
+</div>
+
+<!-- ===== TAB: 人员管理 ===== -->
+<div class="tab" id="tab-people">
+  <section class="bento-zone paper">
+    <div class="zone-head"><span class="kicker">管理 · 人员管理</span></div>
+    <div id="um-list" style="margin-bottom:18px"></div>
+    <div style="border-top:1px solid var(--sep2);padding-top:14px">
+      <div style="font-size:12px;font-weight:700;color:var(--t2);margin-bottom:10px">新增人员</div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px">
+        <div class="fg" style="margin:0"><label class="fl">账号</label><input class="fi" type="text" id="um-username" placeholder="登录账号"></div>
+        <div class="fg" style="margin:0"><label class="fl">初始密码</label><input class="fi" type="text" id="um-pwd" placeholder="初始密码"></div>
+        <div class="fg" style="margin:0"><label class="fl">姓名</label><input class="fi" type="text" id="um-name" placeholder="显示姓名"></div>
+        <div class="fg" style="margin:0"><label class="fl">角色</label>
+          <select class="fi" id="um-role">
+            <option value="member">组员</option>
+            <option value="editor">编导</option>
+            <option value="admin">管理员</option>
+            <option value="viewer">领导</option>
+          </select>
+        </div>
+        <div class="fg" style="margin:0"><label class="fl">所属团队</label><select class="fi" id="um-team"></select></div>
+        <div class="fg" style="margin:0;max-width:80px"><label class="fl">颜色</label><input class="fi" type="color" id="um-color" value="#3B82F6" style="padding:2px;height:38px"></div>
+      </div>
+      <div style="margin-top:10px"><button class="btn-p" style="margin:0;padding:9px 22px" onclick="saveNewUser()">添加人员</button></div>
+      <div class="err-msg" id="um-err" style="margin-top:8px"></div>
+    </div>
+  </section>
+</div>
 </div>
 
 <!-- Batch Selection Floating Bar (多选模式) -->
@@ -705,63 +750,7 @@
   </div>
 </div>
 
-<!-- Team Management Modal (super admin only) -->
-<div class="overlay" id="team-mgr-overlay" onclick="if(event.target===this)closeTeamMgr()">
-  <div class="modal" style="max-width:480px">
-    <div class="modal-title">团队管理</div>
-    <div id="tm-list" style="max-height:300px;overflow-y:auto;margin-bottom:14px"></div>
-    <div style="border-top:1px solid var(--sep2);padding-top:12px">
-      <div style="font-size:12px;font-weight:700;color:var(--t2);margin-bottom:8px">新建团队</div>
-      <div style="display:flex;gap:8px">
-        <div class="fg" style="flex:1"><label class="fl">团队名</label><input class="fi" type="text" id="tm-new-name" placeholder="如：抖音6组"></div>
-        <div class="fg" style="width:84px"><label class="fl">配额</label><input class="fi" type="number" id="tm-new-quota" min="0" placeholder="0"></div>
-        <div class="fg" style="width:56px"><label class="fl">颜色</label><input class="fi" type="color" id="tm-new-color" value="#3B82F6" style="padding:2px;height:38px"></div>
-      </div>
-      <div class="err-msg" id="tm-err"></div>
-      <div class="modal-row">
-        <button class="btn-sec" onclick="closeTeamMgr()">关闭</button>
-        <button class="btn-p" style="flex:1;margin-top:0" onclick="saveNewTeam()">新建</button>
-      </div>
-    </div>
-  </div>
-</div>
-
-<!-- User Management Modal -->
-<div class="overlay" id="user-mgr-overlay" onclick="if(event.target===this)closeUserMgr()">
-  <div class="modal" style="max-width:460px">
-    <div class="modal-title">人员管理</div>
-    <div id="um-list" style="max-height:260px;overflow-y:auto;margin-bottom:14px"></div>
-    <div style="border-top:1px solid var(--sep2);padding-top:12px">
-      <div style="font-size:12px;font-weight:700;color:var(--t2);margin-bottom:8px">新增人员</div>
-      <div style="display:flex;gap:8px">
-        <div class="fg" style="flex:1"><label class="fl">账号</label><input class="fi" type="text" id="um-username" placeholder="登录账号"></div>
-        <div class="fg" style="flex:1"><label class="fl">初始密码</label><input class="fi" type="text" id="um-pwd" placeholder="初始密码"></div>
-      </div>
-      <div style="display:flex;gap:8px">
-        <div class="fg" style="flex:1"><label class="fl">姓名</label><input class="fi" type="text" id="um-name" placeholder="显示姓名"></div>
-        <div class="fg" style="width:104px"><label class="fl">角色</label>
-          <select class="fi" id="um-role">
-            <option value="member">组员</option>
-            <option value="editor">编导</option>
-            <option value="admin">管理员</option>
-            <option value="viewer">领导</option>
-          </select>
-        </div>
-        <div class="fg" style="width:56px"><label class="fl">颜色</label><input class="fi" type="color" id="um-color" value="#3B82F6" style="padding:2px;height:38px"></div>
-      </div>
-      <div style="display:flex;gap:8px">
-        <div class="fg" style="flex:1"><label class="fl">所属团队</label>
-          <select class="fi" id="um-team"></select>
-        </div>
-      </div>
-      <div class="err-msg" id="um-err"></div>
-      <div class="modal-row">
-        <button class="btn-sec" onclick="closeUserMgr()">关闭</button>
-        <button class="btn-p" style="flex:1;margin-top:0" onclick="saveNewUser()">添加</button>
-      </div>
-    </div>
-  </div>
-</div>
+<!-- (Team / People management moved into independent tabs: #tab-team / #tab-people) -->
 
 <!-- New Task Modal -->
 <div class="overlay" id="new-task-overlay">
@@ -869,6 +858,6 @@
 </div>
 
 <!-- ===== JAVASCRIPT ===== -->
-<script src="assets/app.js?v=redesign-step7-mgmt"></script>
+<script src="assets/app.js?v=redesign-topnav"></script>
 </body>
 </html>

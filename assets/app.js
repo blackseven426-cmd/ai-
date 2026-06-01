@@ -2540,14 +2540,16 @@ async function doLogout(){
 // ════════════════════════════════════════════════════════════════
 function openTeamMgr(){
   if(!isSuperAdmin())return;
-  document.getElementById('tm-new-name').value='';
-  document.getElementById('tm-new-quota').value='';
-  document.getElementById('tm-new-color').value='#3B82F6';
-  const err=document.getElementById('tm-err');err.style.color='';err.textContent='';
-  renderTeamMgrList();
-  document.getElementById('team-mgr-overlay').classList.add('show');
+  switchTab('team',5);
 }
-function closeTeamMgr(){document.getElementById('team-mgr-overlay').classList.remove('show');}
+function refreshTeamTab(){
+  const nm=document.getElementById('tm-new-name');if(nm)nm.value='';
+  const q=document.getElementById('tm-new-quota');if(q)q.value='';
+  const c=document.getElementById('tm-new-color');if(c)c.value='#3B82F6';
+  const err=document.getElementById('tm-err');if(err){err.style.color='';err.textContent='';}
+  renderTeamMgrList();
+}
+function closeTeamMgr(){}
 function renderTeamMgrList(){
   const box=document.getElementById('tm-list');
   if(!cachedTeams.length){box.innerHTML='<div style="color:var(--t3);font-size:12px;padding:8px">暂无团队</div>';return;}
@@ -2602,12 +2604,16 @@ async function saveNewTeam(){
 const ROLE_CN={admin:'管理员',editor:'编导',member:'组员',viewer:'领导'};
 function openUserMgr(){
   if(currentUser?.role!=='admin')return;
-  document.getElementById('um-username').value='';
-  document.getElementById('um-pwd').value='';
-  document.getElementById('um-name').value='';
-  document.getElementById('um-role').value='member';
-  document.getElementById('um-color').value='#3B82F6';
-  // 组管理员只能建自己组的人；超级管理员可任选
+  switchTab('people',6);
+}
+function refreshPeopleTab(){
+  if(currentUser?.role!=='admin')return;
+  const setVal=(id,v)=>{const el=document.getElementById(id);if(el)el.value=v;};
+  setVal('um-username','');
+  setVal('um-pwd','');
+  setVal('um-name','');
+  setVal('um-role','member');
+  setVal('um-color','#3B82F6');
   const teamSel=document.getElementById('um-team');
   if(teamSel){
     const isSuper=currentUser.team_id==null;
@@ -2622,11 +2628,10 @@ function openUserMgr(){
         .map(t=>`<option value="${t.id}">${esc(t.name)}</option>`).join('');
     }
   }
-  const err=document.getElementById('um-err');err.style.color='';err.textContent='';
+  const err=document.getElementById('um-err');if(err){err.style.color='';err.textContent='';}
   renderUserMgrList();
-  document.getElementById('user-mgr-overlay').classList.add('show');
 }
-function closeUserMgr(){document.getElementById('user-mgr-overlay').classList.remove('show');}
+function closeUserMgr(){}
 function teamNameById(id){
   if(id==null) return '超管';
   return cachedTeams.find(t=>t.id===id)?.name||'团队'+id;
@@ -4123,6 +4128,8 @@ function switchTab(name,idx){
   if(name==='score')requestAnimationFrame(()=>renderScoreTable());
   if(name==='ability')requestAnimationFrame(()=>renderAbilityTab());
   if(name==='oplog')requestAnimationFrame(()=>loadOpLogs());
+  if(name==='team')requestAnimationFrame(()=>refreshTeamTab());
+  if(name==='people')requestAnimationFrame(()=>refreshPeopleTab());
 }
 let _kpiResizeTimer=null;
 window.addEventListener('resize',()=>{clearTimeout(_kpiResizeTimer);_kpiResizeTimer=setTimeout(updateCostCard,150);});
