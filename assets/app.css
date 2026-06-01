@@ -104,7 +104,7 @@ html[data-theme=light] .primary-btn{border-color:rgba(113,130,103,.28)}
 .brand{display:flex;align-items:center;gap:10px;flex-shrink:0;padding:0;border-bottom:none}
 .brand-icon{width:34px;height:34px;background:linear-gradient(135deg,#4F8EF7 0%,#9D79F5 100%);border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:15px;box-shadow:0 4px 16px rgba(79,142,247,.35),0 0 0 1px rgba(255,255,255,.1) inset}
 .brand-name{font-size:15px;font-weight:800;letter-spacing:-.02em;background:linear-gradient(120deg,var(--t1),var(--t2));-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text}
-.seg{display:flex;flex-direction:row;background:transparent;border-radius:0;padding:0;gap:2px;align-items:center;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+.seg{display:flex;flex:1 1 0;min-width:0;flex-direction:row;background:transparent;border-radius:0;padding:0;gap:2px;align-items:center;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
 .seg::-webkit-scrollbar{display:none}
 .seg button{width:auto;padding:8px 14px;border-radius:8px;border:none;background:transparent;color:var(--t2);font-size:13px;font-weight:600;cursor:pointer;font-family:inherit;transition:all .18s;white-space:nowrap;text-align:center;position:relative;letter-spacing:-.01em;display:flex;align-items:center;gap:8px;flex-shrink:0}
 .seg button:hover{background:var(--bg3);color:var(--t1)}
@@ -112,7 +112,7 @@ html[data-theme=light] .primary-btn{border-color:rgba(113,130,103,.28)}
 .seg button.active::before{content:'';position:absolute;left:14px;right:14px;bottom:-2px;height:2px;border-radius:2px;background:var(--blue);top:auto;width:auto;box-shadow:none}
 html[data-theme=light] .seg button.active{box-shadow:none}
 .nav-divider{width:1px;height:18px;background:var(--sep);margin:0 4px;flex-shrink:0}
-.hdr-right{display:flex;flex-direction:row;align-items:center;gap:10px;flex-shrink:0;margin-top:0;margin-left:auto;padding-top:0;border-top:none}
+.hdr-right{display:flex;flex-direction:row;align-items:center;gap:10px;flex-shrink:0;margin-top:0;margin-left:0;padding-top:0;border-top:none}
 #guest-state{width:auto}
 .btn-login{width:auto;padding:8px 16px;border-radius:8px;border:none;background:var(--blue);color:#fff;font-size:13px;font-weight:700;cursor:pointer;font-family:inherit;transition:all .2s;letter-spacing:-.01em;box-shadow:0 4px 14px rgba(0,0,0,.08)}
 html[data-theme=light] .btn-login{color:#41523b}
