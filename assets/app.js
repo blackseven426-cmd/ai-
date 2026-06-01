@@ -71,7 +71,12 @@ let cachedQuickTags=['画面不够吸睛','文案稍弱','节奏偏慢','产品�
 let cachedDeepseekKey='';
 
 // --- 筛选状态 ---
-let currentTeamFilter=null;
+let currentTeamFilter=(()=>{
+  const v=localStorage.getItem('wb-team');
+  if(v==null||v==='')return null;
+  const n=parseInt(v);
+  return isNaN(n)?null:n;
+})();
 let taskFilter='all';
 let costDateRange='all';
 let costDateStart='';
@@ -387,6 +392,7 @@ function renderTeamSwitcher(){
 }
 async function setTeamFilter(val){
   currentTeamFilter=val===''?null:parseInt(val);
+  localStorage.setItem('wb-team',currentTeamFilter==null?'':String(currentTeamFilter));
   adminPersonFilter='';adminProductFilter='';adminKindFilter='';
   await loadAll();
 }
