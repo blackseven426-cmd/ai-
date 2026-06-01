@@ -4100,10 +4100,11 @@ function downloadWidget(){
 function switchTab(name,idx){
   const prev=document.querySelector('.tab.active');
   const next=document.getElementById('tab-'+name);
+  if(!next)return;  // unknown tab — bail out before mutating prev
   if(prev===next)return;
   // 离开看板时自动退出多选模式
   if(_batchMode&&name!=='tasks')toggleBatchMode();
-  prev.classList.remove('active');
+  if(prev)prev.classList.remove('active');
   next.classList.remove('tab-anim');
   void next.offsetWidth;
   next.classList.add('active','tab-anim');
@@ -4192,6 +4193,8 @@ initChartsGrid();
     const s=localStorage.getItem('wb-tab');if(!s)return;
     const {name,idx}=JSON.parse(s);
     if(!name||name==='overview')return;
+    // Guard: tab element must exist (avoids breakage when an old tab name lingers in localStorage)
+    if(!document.getElementById('tab-'+name)){localStorage.removeItem('wb-tab');return;}
     const navIdx=(name==='score'||name==='ability')?3:idx;
     switchTab(name,navIdx);setMobileTab(navIdx);
   }catch(e){}
