@@ -12,7 +12,7 @@
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/cos-js-sdk-v5/dist/cos-js-sdk-v5.min.js"></script>
 <!-- ===== CSS ===== -->
-<link rel="stylesheet" href="assets/app.css?v=redesign-step4-merge-fix2">
+<link rel="stylesheet" href="assets/app.css?v=redesign-step5">
 </head>
 <body>
 <div id="toast"></div>
@@ -344,7 +344,9 @@
 
 <!-- ===== TAB: 积分 ===== -->
 <div class="tab" id="tab-credits">
-  <div class="stat-grid" style="margin-bottom:24px">
+  <section class="bento-zone cream">
+    <div class="zone-head"><span class="kicker">01 积分额度</span></div>
+    <div class="stat-grid">
     <div class="stat-card">
       <div class="stat-icon" style="background:var(--blue-bg);color:var(--blue)">◈</div>
       <div style="display:flex;align-items:baseline;gap:8px">
@@ -374,10 +376,13 @@
       <div class="stat-val" style="color:var(--red)" id="stat-c-used">—</div>
       <div class="stat-label">累计已消耗</div>
     </div>
-  </div>
+    </div>
+  </section>
 
-  <div class="sec" style="flex-wrap:wrap;gap:8px">
-    <span class="sec-title">产品账号额度</span>
+  <section class="bento-zone paper">
+    <div class="zone-head"><span class="kicker">02 产品账号额度</span></div>
+  <div class="sec" style="flex-wrap:wrap;gap:8px;margin-bottom:14px">
+    <span style="font-size:11px;color:var(--t3);font-weight:700">按时间筛选消耗口径</span>
     <div class="date-filter" id="quota-date-filter" style="margin-left:auto">
       <button class="chip on" onclick="setQuotaCostRange('all',this)">全部</button>
       <button class="chip" onclick="setQuotaCostRange('today',this)">今天</button>
@@ -390,12 +395,13 @@
     </div>
   </div>
   <div class="quota-cards" id="prod-grid"></div>
+  </section>
 
-  <div id="login-hint-credits" style="background:var(--bg2);border:.5px solid var(--sep2);border-radius:14px;padding:20px;text-align:center;font-size:13px;color:var(--t2);margin-bottom:28px">
+  <section class="bento-zone oatmeal">
+    <div class="zone-head"><span class="kicker">03 积分流水</span></div>
+  <div id="login-hint-credits" style="background:var(--bg2);border:.5px solid var(--sep2);border-radius:14px;padding:20px;text-align:center;font-size:13px;color:var(--t2);margin-bottom:14px">
     登录后可查看操作记录，管理员可增加积分
   </div>
-
-  <div class="sec"><span class="sec-title">操作记录</span></div>
   <div class="toolbar">
     <div class="date-filter">
       <button class="chip on" onclick="setLogDateRange('all',this)">全部</button>
@@ -415,6 +421,7 @@
     <tbody id="log-body"><tr><td colspan="7" class="empty-state" style="padding:24px;text-align:center">加载中...</td></tr></tbody>
     </table>
   </div>
+  </section>
 </div>
 
 <!-- ===== TAB: 评分 ===== -->
@@ -853,6 +860,6 @@
 </div>
 
 <!-- ===== JAVASCRIPT ===== -->
-<script src="assets/app.js?v=redesign-step4-merge-fix2"></script>
+<script src="assets/app.js?v=redesign-step5"></script>
 </body>
 </html>
