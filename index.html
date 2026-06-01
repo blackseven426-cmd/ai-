@@ -12,7 +12,7 @@
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/cos-js-sdk-v5/dist/cos-js-sdk-v5.min.js"></script>
 <!-- ===== CSS ===== -->
-<link rel="stylesheet" href="assets/app.css?v=redesign-topnav-fix4">
+<link rel="stylesheet" href="assets/app.css?v=redesign-topnav-fix5">
 </head>
 <body>
 <div id="toast"></div>
@@ -60,11 +60,13 @@
         <span class="notif-title">通知</span>
         <span class="notif-badge" id="notif-badge">0</span>
       </summary>
-      <div class="notif-tools" id="notif-tools">
-        <button class="notif-read-all" onclick="markAllNotificationsRead(event)">一键已读</button>
-      </div>
-      <div class="notif-list" id="notif-list">
-        <div class="empty-state" style="padding:16px 8px;font-size:12px">暂无通知</div>
+      <div class="notif-popup">
+        <div class="notif-tools" id="notif-tools">
+          <button class="notif-read-all" onclick="markAllNotificationsRead(event)">一键已读</button>
+        </div>
+        <div class="notif-list" id="notif-list">
+          <div class="empty-state" style="padding:16px 8px;font-size:12px">暂无通知</div>
+        </div>
       </div>
     </details>
     <div id="team-switcher" class="team-switch"></div>
