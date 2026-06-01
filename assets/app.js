@@ -345,7 +345,6 @@ function renderAll(){
   renderLogs();
   renderTasks();
   if(document.getElementById('tab-ability')?.classList.contains('active'))renderAbilityTab();
-  if(document.getElementById('tab-assets')?.classList.contains('active'))renderAssetsView();
   updatePipeActive();
   updatePipeCounts();
   refreshCharts();
@@ -971,57 +970,70 @@ function taskMatchesBoardStatus(t,status){
   return t.status===status;
 }
 function renderTaskRow(t,i){
-  const dotC=t.status==='pending'?'dot-p':t.status==='inprogress'?'dot-i':'dot-d';
-  const sc=t.status==='pending'?'sc-p':t.status==='inprogress'?'sc-i':'sc-d';
   const sl=t.status==='pending'?(t.assignee?'待制作':'待分配'):t.status==='inprogress'?'制作中':'已完成';
+  const statusCls='ts-'+(t.status==='pending'?(t.assignee?'readyto':'unassigned'):t.status);
   const asgn=t.assignee;
-  const aHtml=asgn
-    ?`<div class="av-sm" style="background:${asgn.color}">${esc(asgn.display_name[0])}</div><span>${esc(asgn.display_name)}</span>`
-    :`<span style="color:var(--t3)">未分配</span>`;
   const _rowUrls=parseTaskUrls(t.task_url);
-  const rowTitle=t.status==='done'&&_rowUrls.length?' title="单击详情 / 双击打开链接"':'';
+  const hasUrl=_rowUrls.length>0;
+  const initial=(t.product||t.name||'?').slice(0,2);
+  // stats
   let statsHtml='';
   if(t.status==='done'){
     const _rs=t.stat_cost!=null?getTaskStatForRange(t):null;
-    const roi=_rs&&_rs.cost>0?(_rs.pay/_rs.cost).toFixed(2):null;
-    const health=roi?getHealthBadge(parseFloat(roi)):'';
-    const archiveOk=!!(t.ai_prompt&&t.problems_and_issues);
-    const fmtN=n=>Number(n).toLocaleString(undefined,{maximumFractionDigits:0});
-    statsHtml=`<div class="t-stats">
-      ${_rs!=null?`<span class="t-stat-item"><span class="t-stat-lbl">消耗</span><span class="t-stat-val" style="color:var(--orange)">${fmtN(_rs.cost)}</span></span>`:''}
-      ${_rs!=null&&_rs.pay>0?`<span class="t-stat-item"><span class="t-stat-lbl">成交</span><span class="t-stat-val" style="color:var(--green)">${fmtN(_rs.pay)}</span></span>`:''}
-      ${roi?`<span class="t-stat-item"><span class="t-stat-lbl">ROI</span><span class="t-stat-val" style="color:var(--blue)">${roi}</span></span>`:''}
-      ${health}
-      ${t.task_kind!=='成片'?`<span style="font-size:10px;padding:1px 5px;border-radius:4px;font-weight:600;background:${archiveOk?'var(--green-bg)':'var(--orange-bg)'};color:${archiveOk?'var(--green)':'var(--orange)'}" title="${archiveOk?'档案完整':'档案不完整'}">${archiveOk?'档案全':'档案缺'}</span>`:''}
-      ${_rowUrls.length?`<button class="t-link-btn" onclick="event.stopPropagation();openTaskUrls(${t.id})" title="${_rowUrls.length>1?'选择素材链接':'打开素材链接'}">↗</button>`:''}
-    </div>`;
+    const c=_rs?_rs.cost:0,p=_rs?_rs.pay:0;
+    const roi=c>0?p/c:null;
+    if(c>0){
+      const fmtN=n=>n>=10000?(n/10000).toFixed(1).replace(/\.0$/,'')+'万':Math.round(n).toLocaleString();
+      const roiCls=roi!=null&&roi<1?'roi warn':'roi';
+      statsHtml=`<div class="ac-stats">
+        <div class="ac-stat cost"><span>消耗</span><b>¥${fmtN(c)}</b></div>
+        <div class="ac-stat pay"><span>成交</span><b>¥${p>0?fmtN(p):'0'}</b></div>
+        <div class="ac-stat ${roiCls}"><span>ROI</span><b>${roi!=null?roi.toFixed(2):'—'}</b></div>
+      </div>`;
+    }
   }
+  // meta chips
+  const metaChips=[
+    t.task_kind?`<span class="ac-meta-item">${esc(t.task_kind)}</span>`:'',
+    t.difficulty?`<span class="ac-meta-item bd ${DC[t.difficulty]||''}">${esc(DL[t.difficulty]||t.difficulty)}</span>`:'',
+    t.product?`<span class="ac-meta-item">${esc(t.product)}</span>`:'',
+    asgn?`<span class="ac-meta-item"><span class="ac-dot" style="background:${asgn.color}"></span>${esc(asgn.display_name)}</span>`:`<span class="ac-meta-item" style="color:var(--t3)">未分配</span>`,
+    taskQty(t)>1?`<span class="ac-meta-item">×${taskQty(t)} 单</span>`:'',
+    t.due_date?`<span class="ac-meta-item due">截止 ${fmtShortDate(t.due_date)}</span>`:'',
+  ].filter(Boolean).join('');
   const _bSel=_batchSelected.has(t.id);
   const _bCls=_bSel?' batch-selected':'';
-  return `<div class="task-row${_bCls}" style="animation-delay:${i*35}ms" onclick="handleTaskClick(${t.id})"${rowTitle}>
-    <div class="t-batch-check ${_bSel?'on':''}">${_bSel?'✓':''}</div>
-    <div class="t-dot ${dotC}" style="align-self:center;margin-top:2px"></div>
-    <div class="t-body">
-      <div class="t-top">
-        <div class="t-name">${esc(taskBoardTitle(t))}</div>
-        <div class="t-right">
-          <div class="t-assignee">${aHtml}</div>
-          <span class="s-chip ${sc}">${sl}</span>
-        </div>
-      </div>
-      <div class="t-bottom">
-        <div class="t-meta">
-          <span class="badge ${DC[t.difficulty]||'bd-t2'}">${esc(DL[t.difficulty]||t.difficulty)}</span>
-          ${t.product?`<span class="t-time">${esc(t.product)}</span>`:''}
-          ${taskQty(t)>1?`<span class="qty-badge">×${taskQty(t)} 单</span>`:''}
-          <span class="t-time">下单 ${fmtShortDate(t.created_at)}</span>
-          ${t.due_date?`<span class="due-badge">截止 ${fmtShortDate(t.due_date)}</span>`:''}
-          ${t.credit_cost>0?`<span class="t-pts has">-${t.credit_cost} 分</span>`:''}
-        </div>
-        ${statsHtml}
-      </div>
+  return `<div class="asset-card task-card-v ${statusCls}${_bCls}" style="animation-delay:${i*30}ms" onclick="handleTaskClick(${t.id})"${hasUrl?' title="单击详情 / 双击打开链接"':''}>
+    <div class="thumb">
+      <span class="tc-status-chip">${sl}</span>
+      <span class="tc-initial">${esc(initial)}</span>
+      ${hasUrl?`<button class="tc-link" onclick="event.stopPropagation();openTaskUrls(${t.id})" title="${_rowUrls.length>1?'选择素材链接':'打开素材链接'}">↗</button>`:''}
+      ${_batchMode?`<div class="t-batch-check ${_bSel?'on':''}">${_bSel?'✓':''}</div>`:''}
+    </div>
+    <div class="ac-body">
+      <div class="ac-title" title="${esc(taskBoardTitle(t))}">${esc(taskBoardTitle(t))}</div>
+      <div class="ac-meta">${metaChips}</div>
+      ${statsHtml}
     </div>
   </div>`;
+}
+let taskSort='latest';
+function setTaskSort(v){taskSort=v;renderTasks();}
+function applyTaskSort(items){
+  const cost=t=>{const r=t.stat_cost!=null?getTaskStatForRange(t):null;return r?r.cost:0;};
+  const pay=t=>{const r=t.stat_cost!=null?getTaskStatForRange(t):null;return r?r.pay:0;};
+  const roi=t=>{const c=cost(t);return c>0?pay(t)/c:-1;};
+  const due=t=>t.due_date||'';
+  const cmp={
+    'latest':null,
+    'due-asc':(a,b)=>due(a).localeCompare(due(b)),
+    'due-desc':(a,b)=>due(b).localeCompare(due(a)),
+    'roi-desc':(a,b)=>roi(b)-roi(a),
+    'roi-asc':(a,b)=>{const ra=roi(a),rb=roi(b);if(ra<0&&rb<0)return 0;if(ra<0)return 1;if(rb<0)return -1;return ra-rb;},
+    'cost-desc':(a,b)=>cost(b)-cost(a),
+    'pay-desc':(a,b)=>pay(b)-pay(a),
+  }[taskSort];
+  return cmp?[...items].sort(cmp):items;
 }
 function renderTasks(){
   let list=applyBoardFilters(filterTasksBase(cachedTasks));
@@ -1035,31 +1047,14 @@ function renderTasks(){
     ['done','已完成'],
   ].filter(([status])=>taskFilter==='all'||taskFilter===status||(taskFilter==='pending'&&(status==='unassigned'||status==='readyto')));
   let rowIndex=0;
-  const KIND_ORDER=['成片','素材'];
   el.innerHTML=groups.map(([status,label])=>{
-    const items=sortTasksForBoard(list.filter(t=>taskMatchesBoardStatus(t,status)));
+    const items=applyTaskSort(sortTasksForBoard(list.filter(t=>taskMatchesBoardStatus(t,status))));
     if(!items.length)return '';
     const count=items.reduce((s,t)=>s+taskQty(t),0);
-    const hasKind=items.some(t=>t.task_kind);
-    let bodyHtml;
-    if(hasKind){
-      const kinds=[...KIND_ORDER,...[...new Set(items.map(t=>t.task_kind||'').filter(k=>k&&!KIND_ORDER.includes(k)))],''];
-      bodyHtml=kinds.map(k=>{
-        const sub=items.filter(t=>(t.task_kind||'')===(k));
-        if(!sub.length)return '';
-        const subLabel=k||'未分类';
-        const subColor=k==='成片'?'var(--green)':k==='素材'?'var(--blue)':'var(--t3)';
-        return `<div style="padding:4px 0 2px 0;margin:4px 0 0 0;border-top:1px solid var(--sep1)">
-          <div style="font-size:11px;font-weight:700;color:${subColor};padding:0 0 4px 2px">${subLabel} · ${sub.reduce((s,t)=>s+taskQty(t),0)} 单</div>
-          ${sub.map(t=>renderTaskRow(t,rowIndex++)).join('')}
-        </div>`;
-      }).join('');
-    }else{
-      bodyHtml=items.map(t=>renderTaskRow(t,rowIndex++)).join('');
-    }
+    const cardsHtml=items.map(t=>renderTaskRow(t,rowIndex++)).join('');
     return `<div class="task-group">
       <div class="task-group-head"><span>${label}</span><span class="task-group-count">${count} 单 / ${items.length} 个任务</span></div>
-      ${bodyHtml}
+      <div class="asset-grid task-grid">${cardsHtml}</div>
     </div>`;
   }).join('');
   updateKanbanCostBar(list);
@@ -1257,98 +1252,6 @@ async function applyBatchEdit(){
   prog.textContent=`✓ 已修改 ${done} 条${failTxt}`;
   prog.style.background=fail?'var(--orange)':'var(--green,#22D47A)';
   setTimeout(()=>{prog.style.display='none';prog.style.background='';},3000);
-}
-
-// ════════════════════════════════════════════════════════════════
-// §10.5 ASSETS  —  素材库视图（redesign Step 4）
-// ════════════════════════════════════════════════════════════════
-let assetCatFilter='all';
-let assetSort='latest';
-function setAssetCat(cat){
-  assetCatFilter=cat;
-  document.querySelectorAll('#tab-assets .category').forEach(b=>b.classList.toggle('on',b.dataset.assetCat===cat));
-  renderAssetsView();
-}
-function setAssetSort(v){assetSort=v;renderAssetsView();}
-function getAssetCandidates(){
-  return cachedTasks.filter(t=>(t.status==='done'||t.status==='archived')&&t.task_url);
-}
-function fmtMoney(n){
-  if(!n||n<0.01)return '0';
-  if(n>=10000)return (n/10000).toFixed(1).replace(/\.0$/,'')+'万';
-  if(n>=1000)return Math.round(n).toLocaleString();
-  return n.toFixed(0);
-}
-function renderAssetsView(){
-  const grid=document.getElementById('asset-grid');
-  if(!grid)return;
-  const all=getAssetCandidates();
-  // counts
-  const setCount=(id,n)=>{const el=document.getElementById(id);if(el)el.textContent=n;};
-  setCount('asset-total-count',all.length);
-  setCount('asset-count-all',all.length);
-  setCount('asset-count-成片',all.filter(t=>t.task_kind==='成片').length);
-  setCount('asset-count-素材',all.filter(t=>t.task_kind==='素材').length);
-  setCount('asset-count-即梦',all.filter(t=>t.platform==='jiemeng').length);
-  setCount('asset-count-云管家',all.filter(t=>t.platform==='cloud').length);
-  setCount('asset-count-tapnow',all.filter(t=>t.platform==='tapnow').length);
-  // filter
-  let list=all;
-  if(assetCatFilter==='成片'||assetCatFilter==='素材')list=list.filter(t=>t.task_kind===assetCatFilter);
-  else if(assetCatFilter==='即梦')list=list.filter(t=>t.platform==='jiemeng');
-  else if(assetCatFilter==='云管家')list=list.filter(t=>t.platform==='cloud');
-  else if(assetCatFilter==='tapnow')list=list.filter(t=>t.platform==='tapnow');
-  // sort
-  const cost=t=>+t.stat_cost||0;
-  const pay=t=>+t.pay_amount||0;
-  const roi=t=>cost(t)>0?pay(t)/cost(t):-1;
-  const sorters={
-    'latest':(a,b)=>String(b.completed_at||b.due_date||'').localeCompare(String(a.completed_at||a.due_date||'')),
-    'roi-desc':(a,b)=>roi(b)-roi(a),
-    'roi-asc':(a,b)=>{const ra=roi(a),rb=roi(b);if(ra<0&&rb<0)return 0;if(ra<0)return 1;if(rb<0)return -1;return ra-rb;},
-    'cost-desc':(a,b)=>cost(b)-cost(a),
-    'cost-asc':(a,b)=>cost(a)-cost(b),
-    'pay-desc':(a,b)=>pay(b)-pay(a),
-    'pay-asc':(a,b)=>pay(a)-pay(b),
-  };
-  list=[...list].sort(sorters[assetSort]||sorters.latest);
-  // summary line
-  const sumEl=document.getElementById('asset-summary');
-  if(sumEl){
-    const tc=list.reduce((s,t)=>s+cost(t),0);
-    const tp=list.reduce((s,t)=>s+pay(t),0);
-    const tr=tc>0?(tp/tc).toFixed(2):'—';
-    sumEl.textContent=`共 ${list.length} 条 · 消耗 ¥${fmtMoney(tc)} · 成交 ¥${fmtMoney(tp)} · ROI ${tr}`;
-  }
-  if(!list.length){grid.innerHTML='<div class="empty-state" style="grid-column:1/-1">暂无内容</div>';return;}
-  const pfName={jiemeng:'即梦',tapnow:'tapnow',cloud:'云管家'};
-  grid.innerHTML=list.slice(0,120).map(t=>{
-    const urls=parseTaskUrls(t.task_url);
-    const firstUrl=urls[0]||'';
-    const initial=(t.product||t.name||'?').slice(0,2);
-    const who=t.assignee?.display_name||'';
-    const c=cost(t),p=pay(t),r=c>0?p/c:null;
-    const roiClass=r==null?'':(r<1?' warn':'');
-    const statsHtml=c>0
-      ?`<div class="ac-stats">
-          <div class="ac-stat cost"><span>消耗</span><b>¥${fmtMoney(c)}</b></div>
-          <div class="ac-stat pay"><span>成交</span><b>¥${fmtMoney(p)}</b></div>
-          <div class="ac-stat roi${roiClass}"><span>ROI</span><b>${r!=null?r.toFixed(2):'—'}</b></div>
-        </div>`
-      :`<div class="ac-no-cost">未投放 / 无消耗</div>`;
-    return `<a class="asset-card" ${firstUrl?`href="${esc(firstUrl)}" target="_blank" rel="noopener"`:'onclick="openTaskDetail('+t.id+')"'}>
-      <div class="thumb">${esc(initial)}</div>
-      <div class="ac-body">
-        <div class="ac-title" title="${esc(t.name)}">${esc(t.name)}</div>
-        <div class="ac-meta">
-          ${t.task_kind?`<span class="ac-meta-item">${esc(t.task_kind)}</span>`:''}
-          ${t.platform?`<span class="ac-meta-item">${esc(pfName[t.platform]||t.platform)}</span>`:''}
-          ${who?`<span class="ac-meta-item">${esc(who)}</span>`:''}
-        </div>
-        ${statsHtml}
-      </div>
-    </a>`;
-  }).join('');
 }
 
 // ════════════════════════════════════════════════════════════════
@@ -4214,7 +4117,6 @@ function switchTab(name,idx){
   if(name==='score')requestAnimationFrame(()=>renderScoreTable());
   if(name==='ability')requestAnimationFrame(()=>renderAbilityTab());
   if(name==='oplog')requestAnimationFrame(()=>loadOpLogs());
-  if(name==='assets')requestAnimationFrame(()=>renderAssetsView());
 }
 let _kpiResizeTimer=null;
 window.addEventListener('resize',()=>{clearTimeout(_kpiResizeTimer);_kpiResizeTimer=setTimeout(updateCostCard,150);});
@@ -4290,7 +4192,7 @@ initChartsGrid();
     const s=localStorage.getItem('wb-tab');if(!s)return;
     const {name,idx}=JSON.parse(s);
     if(!name||name==='overview')return;
-    const navIdx=(name==='score'||name==='ability')?4:idx;
+    const navIdx=(name==='score'||name==='ability')?3:idx;
     switchTab(name,navIdx);setMobileTab(navIdx);
   }catch(e){}
 })();
