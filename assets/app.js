@@ -1003,7 +1003,7 @@ function renderTaskRow(t,i){
   ].filter(Boolean).join('');
   const _bSel=_batchSelected.has(t.id);
   const _bCls=_bSel?' batch-selected':'';
-  return `<div class="asset-card task-card-v ${statusCls}${_bCls}" style="animation-delay:${i*30}ms" onclick="handleTaskClick(${t.id})"${hasUrl?' title="单击详情 / 双击打开链接"':''}>
+  return `<div class="asset-card task-card-v ${statusCls}${_bCls}" onclick="handleTaskClick(${t.id})"${hasUrl?' title="单击详情 / 双击打开链接"':''}>
     <div class="thumb">
       <span class="tc-status-chip">${sl}</span>
       <span class="tc-initial">${esc(initial)}</span>

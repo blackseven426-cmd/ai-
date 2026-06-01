@@ -1292,7 +1292,7 @@ html[data-theme=dark] .bento-zone .ov-money-card{background:rgba(236,232,222,.04
 .task-list .task-group-head span:first-child::before{content:'';position:absolute;left:0;top:50%;transform:translateY(-50%);width:7px;height:7px;border-radius:50%;background:var(--t3)}
 .task-list .task-group-count{font-size:11px;color:var(--t3);font-weight:700;background:none}
 .task-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}
-.task-card-v{opacity:0;animation:fadeUp .38s cubic-bezier(.4,0,.2,1) both;position:relative}
+.task-card-v{position:relative}
 .task-card-v .thumb{position:relative;aspect-ratio:16/9;min-height:0;padding:10px 12px;display:flex;align-items:flex-start;justify-content:space-between;color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.18)}
 .task-card-v.ts-unassigned .thumb{background:linear-gradient(135deg,#a8a59c,#c6c2b6)}
 .task-card-v.ts-readyto .thumb{background:linear-gradient(135deg,var(--clay,#dcc5b3),var(--rose,#ead6d0))}
