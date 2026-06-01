@@ -12,7 +12,7 @@
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/cos-js-sdk-v5/dist/cos-js-sdk-v5.min.js"></script>
 <!-- ===== CSS ===== -->
-<link rel="stylesheet" href="assets/app.css?v=redesign-step4">
+<link rel="stylesheet" href="assets/app.css?v=redesign-step4-stats">
 </head>
 <body>
 <div id="toast"></div>
@@ -351,9 +351,26 @@
         <button class="category" data-asset-cat="云管家" onclick="setAssetCat('云管家')"><span>云管家</span><b id="asset-count-云管家">0</b></button>
         <button class="category" data-asset-cat="tapnow" onclick="setAssetCat('tapnow')"><span>tapnow</span><b id="asset-count-tapnow">0</b></button>
       </aside>
-      <section class="asset-grid" id="asset-grid">
-        <div class="empty-state" style="grid-column:1/-1">加载中...</div>
-      </section>
+      <div class="asset-main">
+        <div class="asset-toolbar">
+          <span class="asset-toolbar-label" id="asset-summary">共 0 条</span>
+          <div class="asset-sort-group">
+            <label class="asset-sort-label">排序</label>
+            <select id="asset-sort" class="asset-sort-sel" onchange="setAssetSort(this.value)">
+              <option value="latest">完成时间 新→旧</option>
+              <option value="roi-desc">ROI 高→低</option>
+              <option value="roi-asc">ROI 低→高</option>
+              <option value="cost-desc">消耗 高→低</option>
+              <option value="cost-asc">消耗 低→高</option>
+              <option value="pay-desc">成交 高→低</option>
+              <option value="pay-asc">成交 低→高</option>
+            </select>
+          </div>
+        </div>
+        <section class="asset-grid" id="asset-grid">
+          <div class="empty-state" style="grid-column:1/-1">加载中...</div>
+        </section>
+      </div>
     </div>
   </section>
 </div>

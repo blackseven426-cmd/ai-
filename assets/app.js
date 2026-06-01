@@ -1263,13 +1263,21 @@ async function applyBatchEdit(){
 // §10.5 ASSETS  —  素材库视图（redesign Step 4）
 // ════════════════════════════════════════════════════════════════
 let assetCatFilter='all';
+let assetSort='latest';
 function setAssetCat(cat){
   assetCatFilter=cat;
   document.querySelectorAll('#tab-assets .category').forEach(b=>b.classList.toggle('on',b.dataset.assetCat===cat));
   renderAssetsView();
 }
+function setAssetSort(v){assetSort=v;renderAssetsView();}
 function getAssetCandidates(){
   return cachedTasks.filter(t=>(t.status==='done'||t.status==='archived')&&t.task_url);
+}
+function fmtMoney(n){
+  if(!n||n<0.01)return '0';
+  if(n>=10000)return (n/10000).toFixed(1).replace(/\.0$/,'')+'万';
+  if(n>=1000)return Math.round(n).toLocaleString();
+  return n.toFixed(0);
 }
 function renderAssetsView(){
   const grid=document.getElementById('asset-grid');
@@ -1290,8 +1298,28 @@ function renderAssetsView(){
   else if(assetCatFilter==='即梦')list=list.filter(t=>t.platform==='jiemeng');
   else if(assetCatFilter==='云管家')list=list.filter(t=>t.platform==='cloud');
   else if(assetCatFilter==='tapnow')list=list.filter(t=>t.platform==='tapnow');
-  // sort: latest first
-  list=[...list].sort((a,b)=>String(b.completed_at||b.due_date||'').localeCompare(String(a.completed_at||a.due_date||'')));
+  // sort
+  const cost=t=>+t.stat_cost||0;
+  const pay=t=>+t.pay_amount||0;
+  const roi=t=>cost(t)>0?pay(t)/cost(t):-1;
+  const sorters={
+    'latest':(a,b)=>String(b.completed_at||b.due_date||'').localeCompare(String(a.completed_at||a.due_date||'')),
+    'roi-desc':(a,b)=>roi(b)-roi(a),
+    'roi-asc':(a,b)=>{const ra=roi(a),rb=roi(b);if(ra<0&&rb<0)return 0;if(ra<0)return 1;if(rb<0)return -1;return ra-rb;},
+    'cost-desc':(a,b)=>cost(b)-cost(a),
+    'cost-asc':(a,b)=>cost(a)-cost(b),
+    'pay-desc':(a,b)=>pay(b)-pay(a),
+    'pay-asc':(a,b)=>pay(a)-pay(b),
+  };
+  list=[...list].sort(sorters[assetSort]||sorters.latest);
+  // summary line
+  const sumEl=document.getElementById('asset-summary');
+  if(sumEl){
+    const tc=list.reduce((s,t)=>s+cost(t),0);
+    const tp=list.reduce((s,t)=>s+pay(t),0);
+    const tr=tc>0?(tp/tc).toFixed(2):'—';
+    sumEl.textContent=`共 ${list.length} 条 · 消耗 ¥${fmtMoney(tc)} · 成交 ¥${fmtMoney(tp)} · ROI ${tr}`;
+  }
   if(!list.length){grid.innerHTML='<div class="empty-state" style="grid-column:1/-1">暂无内容</div>';return;}
   const pfName={jiemeng:'即梦',tapnow:'tapnow',cloud:'云管家'};
   grid.innerHTML=list.slice(0,120).map(t=>{
@@ -1299,6 +1327,15 @@ function renderAssetsView(){
     const firstUrl=urls[0]||'';
     const initial=(t.product||t.name||'?').slice(0,2);
     const who=t.assignee?.display_name||'';
+    const c=cost(t),p=pay(t),r=c>0?p/c:null;
+    const roiClass=r==null?'':(r<1?' warn':'');
+    const statsHtml=c>0
+      ?`<div class="ac-stats">
+          <div class="ac-stat cost"><span>消耗</span><b>¥${fmtMoney(c)}</b></div>
+          <div class="ac-stat pay"><span>成交</span><b>¥${fmtMoney(p)}</b></div>
+          <div class="ac-stat roi${roiClass}"><span>ROI</span><b>${r!=null?r.toFixed(2):'—'}</b></div>
+        </div>`
+      :`<div class="ac-no-cost">未投放 / 无消耗</div>`;
     return `<a class="asset-card" ${firstUrl?`href="${esc(firstUrl)}" target="_blank" rel="noopener"`:'onclick="openTaskDetail('+t.id+')"'}>
       <div class="thumb">${esc(initial)}</div>
       <div class="ac-body">
@@ -1308,6 +1345,7 @@ function renderAssetsView(){
           ${t.platform?`<span class="ac-meta-item">${esc(pfName[t.platform]||t.platform)}</span>`:''}
           ${who?`<span class="ac-meta-item">${esc(who)}</span>`:''}
         </div>
+        ${statsHtml}
       </div>
     </a>`;
   }).join('');
