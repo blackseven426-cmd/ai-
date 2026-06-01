@@ -12,7 +12,7 @@
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/cos-js-sdk-v5/dist/cos-js-sdk-v5.min.js"></script>
 <!-- ===== CSS ===== -->
-<link rel="stylesheet" href="assets/app.css?v=redesign-step2">
+<link rel="stylesheet" href="assets/app.css?v=redesign-step2-fix1">
 </head>
 <body>
 <div id="toast"></div>
@@ -80,12 +80,13 @@
   </div>
 </header>
 
-<!-- Floating actions: always visible top-right -->
-<div id="floating-actions">
-  <button class="icon-btn" id="theme-btn" onclick="toggleTheme()" title="切换深浅主题">☀</button>
-</div>
 
 <div class="main">
+
+<!-- Page actions (theme toggle, scrolls with page) -->
+<div class="page-actions">
+  <button class="icon-btn" id="theme-btn" onclick="toggleTheme()" title="切换深浅主题">☀</button>
+</div>
 
 <!-- ===== TAB: 总览 ===== -->
 <div class="tab active" id="tab-overview">
@@ -99,13 +100,7 @@
   <section class="overview-dashboard">
     <!-- Bento Zone 01: 经营概览 -->
     <section class="bento-zone cream">
-      <div class="zone-head">
-        <div class="zone-head-left">
-          <span class="kicker">01 今日概览</span>
-          <h2>经营结果先看清，再进入任务处理</h2>
-        </div>
-        <p class="zone-desc">承接消耗、成交、ROI、任务量与逾期风险</p>
-      </div>
+      <div class="zone-head"><span class="kicker">01 今日概览</span></div>
       <div class="overview-money-strip">
         <div class="ov-money-card" onclick="overviewGoTasks('all')" title="查看任务看板">
           <span>消耗</span>
@@ -165,13 +160,7 @@
       <div class="overview-left">
         <!-- Bento Zone 02: 数据洞察 (wraps only left chart grids) -->
         <section class="bento-zone oatmeal" style="padding-bottom:18px">
-          <div class="zone-head">
-            <div class="zone-head-left">
-              <span class="kicker">02 数据洞察</span>
-              <h2>用图表看清产品、难度、人员的分布</h2>
-            </div>
-            <p class="zone-desc">按日期筛选，对照看板做横向分析</p>
-          </div>
+          <div class="zone-head"><span class="kicker">02 数据洞察</span></div>
         <div class="overview-chart-grid">
           <div class="ov-panel ov-panel-product">
             <div class="ov-panel-head">
