@@ -71,7 +71,12 @@ let cachedQuickTags=['画面不够吸睛','文案稍弱','节奏偏慢','产品�
 let cachedDeepseekKey='';
 
 // --- 筛选状态 ---
-let currentTeamFilter=null;
+let currentTeamFilter=(()=>{
+  const v=localStorage.getItem('wb-team');
+  if(v==null||v==='')return null;
+  const n=parseInt(v);
+  return isNaN(n)?null:n;
+})();
 let taskFilter='all';
 let costDateRange='all';
 let costDateStart='';
@@ -381,12 +386,13 @@ function renderTeamSwitcher(){
     const dot=it.color?`<span class="ts-dot" style="background:${esc(it.color)}"></span>`:'';
     return `<button class="ts-btn${active}" onclick="setTeamFilter('${it.id}')" title="${esc(it.label)}">${dot}<span>${esc(it.label)}</span></button>`;
   }).join('');
-  // 独立的齿轮按钮（团队管理）— 仅超管显示
-  const gearBtn=document.getElementById('team-mgr-btn');
-  if(gearBtn) gearBtn.style.display=isSuperAdmin()?'flex':'none';
+  // 团队管理导航按钮 — 仅超管显示
+  const gearBtn=document.getElementById('team-mgr-nav');
+  if(gearBtn) gearBtn.style.display=isSuperAdmin()?'':'none';
 }
 async function setTeamFilter(val){
   currentTeamFilter=val===''?null:parseInt(val);
+  localStorage.setItem('wb-team',currentTeamFilter==null?'':String(currentTeamFilter));
   adminPersonFilter='';adminProductFilter='';adminKindFilter='';
   await loadAll();
 }
@@ -970,57 +976,71 @@ function taskMatchesBoardStatus(t,status){
   return t.status===status;
 }
 function renderTaskRow(t,i){
-  const dotC=t.status==='pending'?'dot-p':t.status==='inprogress'?'dot-i':'dot-d';
-  const sc=t.status==='pending'?'sc-p':t.status==='inprogress'?'sc-i':'sc-d';
-  const sl=t.status==='pending'?(t.assignee?'待制作':'待分配'):t.status==='inprogress'?'制作中':'已完成';
+  const statusCls='ts-'+(t.status==='pending'?(t.assignee?'readyto':'unassigned'):t.status);
   const asgn=t.assignee;
-  const aHtml=asgn
-    ?`<div class="av-sm" style="background:${asgn.color}">${esc(asgn.display_name[0])}</div><span>${esc(asgn.display_name)}</span>`
-    :`<span style="color:var(--t3)">未分配</span>`;
   const _rowUrls=parseTaskUrls(t.task_url);
-  const rowTitle=t.status==='done'&&_rowUrls.length?' title="单击详情 / 双击打开链接"':'';
+  const hasUrl=_rowUrls.length>0;
+  // stats: inline single-line for done tasks with cost
   let statsHtml='';
   if(t.status==='done'){
     const _rs=t.stat_cost!=null?getTaskStatForRange(t):null;
-    const roi=_rs&&_rs.cost>0?(_rs.pay/_rs.cost).toFixed(2):null;
-    const health=roi?getHealthBadge(parseFloat(roi)):'';
-    const archiveOk=!!(t.ai_prompt&&t.problems_and_issues);
-    const fmtN=n=>Number(n).toLocaleString(undefined,{maximumFractionDigits:0});
-    statsHtml=`<div class="t-stats">
-      ${_rs!=null?`<span class="t-stat-item"><span class="t-stat-lbl">消耗</span><span class="t-stat-val" style="color:var(--orange)">${fmtN(_rs.cost)}</span></span>`:''}
-      ${_rs!=null&&_rs.pay>0?`<span class="t-stat-item"><span class="t-stat-lbl">成交</span><span class="t-stat-val" style="color:var(--green)">${fmtN(_rs.pay)}</span></span>`:''}
-      ${roi?`<span class="t-stat-item"><span class="t-stat-lbl">ROI</span><span class="t-stat-val" style="color:var(--blue)">${roi}</span></span>`:''}
-      ${health}
-      ${t.task_kind!=='成片'?`<span style="font-size:10px;padding:1px 5px;border-radius:4px;font-weight:600;background:${archiveOk?'var(--green-bg)':'var(--orange-bg)'};color:${archiveOk?'var(--green)':'var(--orange)'}" title="${archiveOk?'档案完整':'档案不完整'}">${archiveOk?'档案全':'档案缺'}</span>`:''}
-      ${_rowUrls.length?`<button class="t-link-btn" onclick="event.stopPropagation();openTaskUrls(${t.id})" title="${_rowUrls.length>1?'选择素材链接':'打开素材链接'}">↗</button>`:''}
-    </div>`;
+    const c=_rs?_rs.cost:0,p=_rs?_rs.pay:0;
+    const roi=c>0?p/c:null;
+    if(c>0){
+      const fmtN=n=>n>=10000?(n/10000).toFixed(1).replace(/\.0$/,'')+'万':Math.round(n).toLocaleString();
+      const roiCls=roi!=null&&roi<1?' warn':'';
+      statsHtml=`<div class="tk-stats">
+        <span class="tk-st"><i>消耗</i>¥${fmtN(c)}</span>
+        <span class="tk-st"><i>成交</i>¥${p>0?fmtN(p):'0'}</span>
+        <span class="tk-st roi${roiCls}"><i>ROI</i>${roi!=null?roi.toFixed(2):'—'}</span>
+      </div>`;
+    }
   }
+  // meta line: only the 2 important colored chips, rest as text separated by ·
+  const chips=[
+    t.task_kind?`<span class="tk-chip kind-${t.task_kind==='成片'?'film':'mat'}">${esc(t.task_kind)}</span>`:'',
+    t.difficulty?`<span class="tk-chip bd ${DC[t.difficulty]||''}">${esc(DL[t.difficulty]||t.difficulty)}</span>`:'',
+  ].filter(Boolean).join('');
+  const inlineText=[
+    t.product?esc(t.product):'',
+    taskQty(t)>1?`×${taskQty(t)}`:'',
+  ].filter(Boolean).join(' · ');
+  // bottom row: assignee + due
+  const asgnHtml=asgn
+    ?`<span class="tk-assignee"><span class="tk-av" style="background:${asgn.color}">${esc(asgn.display_name[0])}</span>${esc(asgn.display_name)}</span>`
+    :`<span class="tk-assignee unassigned">未分配</span>`;
+  const dueHtml=t.due_date?`<span class="tk-due">${fmtShortDate(t.due_date)}</span>`:'';
   const _bSel=_batchSelected.has(t.id);
   const _bCls=_bSel?' batch-selected':'';
-  return `<div class="task-row${_bCls}" style="animation-delay:${i*35}ms" onclick="handleTaskClick(${t.id})"${rowTitle}>
-    <div class="t-batch-check ${_bSel?'on':''}">${_bSel?'✓':''}</div>
-    <div class="t-dot ${dotC}" style="align-self:center;margin-top:2px"></div>
-    <div class="t-body">
-      <div class="t-top">
-        <div class="t-name">${esc(taskBoardTitle(t))}</div>
-        <div class="t-right">
-          <div class="t-assignee">${aHtml}</div>
-          <span class="s-chip ${sc}">${sl}</span>
-        </div>
-      </div>
-      <div class="t-bottom">
-        <div class="t-meta">
-          <span class="badge ${DC[t.difficulty]||'bd-t2'}">${esc(DL[t.difficulty]||t.difficulty)}</span>
-          ${t.product?`<span class="t-time">${esc(t.product)}</span>`:''}
-          ${taskQty(t)>1?`<span class="qty-badge">×${taskQty(t)} 单</span>`:''}
-          <span class="t-time">下单 ${fmtShortDate(t.created_at)}</span>
-          ${t.due_date?`<span class="due-badge">截止 ${fmtShortDate(t.due_date)}</span>`:''}
-          ${t.credit_cost>0?`<span class="t-pts has">-${t.credit_cost} 分</span>`:''}
-        </div>
-        ${statsHtml}
-      </div>
+  return `<div class="task-card ${statusCls}${_bCls}" onclick="handleTaskClick(${t.id})"${hasUrl?' title="单击详情 / 双击打开链接"':''}>
+    <span class="tk-accent"></span>
+    ${_batchMode?`<div class="tk-batch ${_bSel?'on':''}">${_bSel?'✓':''}</div>`:''}
+    <div class="tk-title" title="${esc(taskBoardTitle(t))}">${esc(taskBoardTitle(t))}</div>
+    ${(chips||inlineText)?`<div class="tk-meta">${chips}${inlineText?`<span class="tk-text">${inlineText}</span>`:''}</div>`:''}
+    <div class="tk-foot">
+      <div class="tk-foot-l">${asgnHtml}${dueHtml}</div>
+      ${hasUrl?`<button class="tk-link" onclick="event.stopPropagation();openTaskUrls(${t.id})" title="${_rowUrls.length>1?'选择素材链接':'打开素材链接'}">↗</button>`:''}
     </div>
+    ${statsHtml}
   </div>`;
+}
+let taskSort='latest';
+function setTaskSort(v){taskSort=v;renderTasks();}
+function applyTaskSort(items){
+  const cost=t=>{const r=t.stat_cost!=null?getTaskStatForRange(t):null;return r?r.cost:0;};
+  const pay=t=>{const r=t.stat_cost!=null?getTaskStatForRange(t):null;return r?r.pay:0;};
+  const roi=t=>{const c=cost(t);return c>0?pay(t)/c:-1;};
+  const due=t=>t.due_date||'';
+  const cmp={
+    'latest':null,
+    'due-asc':(a,b)=>due(a).localeCompare(due(b)),
+    'due-desc':(a,b)=>due(b).localeCompare(due(a)),
+    'roi-desc':(a,b)=>roi(b)-roi(a),
+    'roi-asc':(a,b)=>{const ra=roi(a),rb=roi(b);if(ra<0&&rb<0)return 0;if(ra<0)return 1;if(rb<0)return -1;return ra-rb;},
+    'cost-desc':(a,b)=>cost(b)-cost(a),
+    'pay-desc':(a,b)=>pay(b)-pay(a),
+  }[taskSort];
+  return cmp?[...items].sort(cmp):items;
 }
 function renderTasks(){
   let list=applyBoardFilters(filterTasksBase(cachedTasks));
@@ -1034,31 +1054,14 @@ function renderTasks(){
     ['done','已完成'],
   ].filter(([status])=>taskFilter==='all'||taskFilter===status||(taskFilter==='pending'&&(status==='unassigned'||status==='readyto')));
   let rowIndex=0;
-  const KIND_ORDER=['成片','素材'];
   el.innerHTML=groups.map(([status,label])=>{
-    const items=sortTasksForBoard(list.filter(t=>taskMatchesBoardStatus(t,status)));
+    const items=applyTaskSort(sortTasksForBoard(list.filter(t=>taskMatchesBoardStatus(t,status))));
     if(!items.length)return '';
     const count=items.reduce((s,t)=>s+taskQty(t),0);
-    const hasKind=items.some(t=>t.task_kind);
-    let bodyHtml;
-    if(hasKind){
-      const kinds=[...KIND_ORDER,...[...new Set(items.map(t=>t.task_kind||'').filter(k=>k&&!KIND_ORDER.includes(k)))],''];
-      bodyHtml=kinds.map(k=>{
-        const sub=items.filter(t=>(t.task_kind||'')===(k));
-        if(!sub.length)return '';
-        const subLabel=k||'未分类';
-        const subColor=k==='成片'?'var(--green)':k==='素材'?'var(--blue)':'var(--t3)';
-        return `<div style="padding:4px 0 2px 0;margin:4px 0 0 0;border-top:1px solid var(--sep1)">
-          <div style="font-size:11px;font-weight:700;color:${subColor};padding:0 0 4px 2px">${subLabel} · ${sub.reduce((s,t)=>s+taskQty(t),0)} 单</div>
-          ${sub.map(t=>renderTaskRow(t,rowIndex++)).join('')}
-        </div>`;
-      }).join('');
-    }else{
-      bodyHtml=items.map(t=>renderTaskRow(t,rowIndex++)).join('');
-    }
+    const cardsHtml=items.map(t=>renderTaskRow(t,rowIndex++)).join('');
     return `<div class="task-group">
       <div class="task-group-head"><span>${label}</span><span class="task-group-count">${count} 单 / ${items.length} 个任务</span></div>
-      ${bodyHtml}
+      <div class="asset-grid task-grid">${cardsHtml}</div>
     </div>`;
   }).join('');
   updateKanbanCostBar(list);
@@ -1307,10 +1310,12 @@ function openTaskDetail(id){
     ['done','已完成'],
   ].map(([v,l])=>`<option value="${v}" ${task.status===v?'selected':''}>${l}</option>`).join('');
 
+  const kindOpts=`<option value="">未分类</option><option value="成片" ${task.task_kind==='成片'?'selected':''}>成片</option><option value="素材" ${task.task_kind==='素材'?'selected':''}>素材</option>`;
   const editRow=isAdmin?`<hr class="sep-line">
     <div style="font-size:11px;font-weight:600;color:var(--t3);text-transform:uppercase;letter-spacing:.07em;margin-bottom:10px">编辑任务</div>
-    <div class="task-edit-row" style="display:grid;grid-template-columns:1fr 1fr 1fr 1fr auto;gap:8px;align-items:end">
+    <div class="task-edit-row" style="display:grid;grid-template-columns:1fr 1fr 1fr 1fr 1fr auto;gap:8px;align-items:end">
       <div class="fg" style="margin:0"><label class="fl">状态</label><select class="fs" id="td-status">${statusOpts}</select></div>
+      <div class="fg" style="margin:0"><label class="fl">分类</label><select class="fs" id="td-kind">${kindOpts}</select></div>
       <div class="fg" style="margin:0"><label class="fl">难度</label><select class="fs" id="td-diff">${diffOpts}</select></div>
       <div class="fg" style="margin:0"><label class="fl">所属项目</label><select class="fs" id="td-product">${prodOpts}</select></div>
       <div class="fg" style="margin:0"><label class="fl">截止日期</label><input class="fi" type="date" id="td-due" value="${esc(task.due_date||'')}"></div>
@@ -1819,9 +1824,10 @@ async function saveTaskInfo(id){
   const status=document.getElementById('td-status').value;
   const diff=document.getElementById('td-diff').value;
   const prod=document.getElementById('td-product').value||null;
+  const kind=document.getElementById('td-kind')?.value||null;
   const due=document.getElementById('td-due').value||null;
   const t=cachedTasks.find(t=>t.id===id);
-  const patch={status,difficulty:diff,product:prod,due_date:due};
+  const patch={status,difficulty:diff,product:prod,task_kind:kind,due_date:due};
   if(status==='done'&&!t?.completed_at)patch.completed_at=new Date().toISOString();
   if(status!=='done')patch.completed_at=null;
   await sbRpc('task_update',{p_id:id,p_fields:patch});
@@ -2540,14 +2546,16 @@ async function doLogout(){
 // ════════════════════════════════════════════════════════════════
 function openTeamMgr(){
   if(!isSuperAdmin())return;
-  document.getElementById('tm-new-name').value='';
-  document.getElementById('tm-new-quota').value='';
-  document.getElementById('tm-new-color').value='#3B82F6';
-  const err=document.getElementById('tm-err');err.style.color='';err.textContent='';
-  renderTeamMgrList();
-  document.getElementById('team-mgr-overlay').classList.add('show');
+  switchTab('team',5);
 }
-function closeTeamMgr(){document.getElementById('team-mgr-overlay').classList.remove('show');}
+function refreshTeamTab(){
+  const nm=document.getElementById('tm-new-name');if(nm)nm.value='';
+  const q=document.getElementById('tm-new-quota');if(q)q.value='';
+  const c=document.getElementById('tm-new-color');if(c)c.value='#3B82F6';
+  const err=document.getElementById('tm-err');if(err){err.style.color='';err.textContent='';}
+  renderTeamMgrList();
+}
+function closeTeamMgr(){}
 function renderTeamMgrList(){
   const box=document.getElementById('tm-list');
   if(!cachedTeams.length){box.innerHTML='<div style="color:var(--t3);font-size:12px;padding:8px">暂无团队</div>';return;}
@@ -2602,12 +2610,16 @@ async function saveNewTeam(){
 const ROLE_CN={admin:'管理员',editor:'编导',member:'组员',viewer:'领导'};
 function openUserMgr(){
   if(currentUser?.role!=='admin')return;
-  document.getElementById('um-username').value='';
-  document.getElementById('um-pwd').value='';
-  document.getElementById('um-name').value='';
-  document.getElementById('um-role').value='member';
-  document.getElementById('um-color').value='#3B82F6';
-  // 组管理员只能建自己组的人；超级管理员可任选
+  switchTab('people',6);
+}
+function refreshPeopleTab(){
+  if(currentUser?.role!=='admin')return;
+  const setVal=(id,v)=>{const el=document.getElementById(id);if(el)el.value=v;};
+  setVal('um-username','');
+  setVal('um-pwd','');
+  setVal('um-name','');
+  setVal('um-role','member');
+  setVal('um-color','#3B82F6');
   const teamSel=document.getElementById('um-team');
   if(teamSel){
     const isSuper=currentUser.team_id==null;
@@ -2622,11 +2634,10 @@ function openUserMgr(){
         .map(t=>`<option value="${t.id}">${esc(t.name)}</option>`).join('');
     }
   }
-  const err=document.getElementById('um-err');err.style.color='';err.textContent='';
+  const err=document.getElementById('um-err');if(err){err.style.color='';err.textContent='';}
   renderUserMgrList();
-  document.getElementById('user-mgr-overlay').classList.add('show');
 }
-function closeUserMgr(){document.getElementById('user-mgr-overlay').classList.remove('show');}
+function closeUserMgr(){}
 function teamNameById(id){
   if(id==null) return '超管';
   return cachedTeams.find(t=>t.id===id)?.name||'团队'+id;
@@ -2726,7 +2737,11 @@ function applyUser(user){
   document.getElementById('score-nav-btn').style.display='';
   document.getElementById('mbnav-3').style.display='';
   const _oplogBtn=document.getElementById('oplog-nav-btn');
-  if(_oplogBtn)_oplogBtn.style.display=(user.team_id==null&&user.role==='admin')?'':'none';
+  const _oplogVisible=(user.team_id==null&&user.role==='admin');
+  if(_oplogBtn)_oplogBtn.style.display=_oplogVisible?'':'none';
+  // 管理分区在 admin 及以上可见（团队/人员/日志至少一个会展示）
+  const _navMgmt=document.getElementById('nav-mgmt-label');
+  if(_navMgmt)_navMgmt.style.display=(user.role==='admin')?'':'none';
   if(user.role==='admin'){
     document.getElementById('export-report-btn').style.display='inline-flex';
     document.getElementById('pq-edit-btn').style.display='inline-block';
@@ -2736,7 +2751,7 @@ function applyUser(user){
     document.getElementById('batch-edit-all-btn').style.display='inline-flex';
     document.getElementById('score-edit-btn').style.display='';
     document.getElementById('ab-api-btn').style.display='';
-    document.getElementById('user-mgr-btn').style.display='inline-flex';
+    document.getElementById('user-mgr-nav').style.display='';
   }
   if(user.role==='editor'){
     document.getElementById('my-orders-btn').style.display='inline-flex';
@@ -4101,10 +4116,11 @@ function downloadWidget(){
 function switchTab(name,idx){
   const prev=document.querySelector('.tab.active');
   const next=document.getElementById('tab-'+name);
+  if(!next)return;  // unknown tab — bail out before mutating prev
   if(prev===next)return;
   // 离开看板时自动退出多选模式
   if(_batchMode&&name!=='tasks')toggleBatchMode();
-  prev.classList.remove('active');
+  if(prev)prev.classList.remove('active');
   next.classList.remove('tab-anim');
   void next.offsetWidth;
   next.classList.add('active','tab-anim');
@@ -4118,6 +4134,8 @@ function switchTab(name,idx){
   if(name==='score')requestAnimationFrame(()=>renderScoreTable());
   if(name==='ability')requestAnimationFrame(()=>renderAbilityTab());
   if(name==='oplog')requestAnimationFrame(()=>loadOpLogs());
+  if(name==='team')requestAnimationFrame(()=>refreshTeamTab());
+  if(name==='people')requestAnimationFrame(()=>refreshPeopleTab());
 }
 let _kpiResizeTimer=null;
 window.addEventListener('resize',()=>{clearTimeout(_kpiResizeTimer);_kpiResizeTimer=setTimeout(updateCostCard,150);});
@@ -4193,6 +4211,8 @@ initChartsGrid();
     const s=localStorage.getItem('wb-tab');if(!s)return;
     const {name,idx}=JSON.parse(s);
     if(!name||name==='overview')return;
+    // Guard: tab element must exist (avoids breakage when an old tab name lingers in localStorage)
+    if(!document.getElementById('tab-'+name)){localStorage.removeItem('wb-tab');return;}
     const navIdx=(name==='score'||name==='ability')?3:idx;
     switchTab(name,navIdx);setMobileTab(navIdx);
   }catch(e){}
@@ -4216,11 +4236,7 @@ function setMobileTab(idx){
   const orig=window.renderAll;
   window.renderAll=function(){if(orig)orig.apply(this,arguments);const av2=document.getElementById('user-av');if(btn&&av2&&av2.textContent!=='?')btn.textContent=av2.textContent;};
 })();
-(function(){
-  if(localStorage.getItem('sb-col')){
-    document.body.classList.add('sidebar-collapsed');
-    document.querySelector('header').classList.add('collapsed');
-    const t=document.getElementById('sidebar-tab');
-    if(t)t.textContent='›';
-  }
-})();
+// Sidebar collapse legacy (top-nav redesign no longer collapsible) — clear stale state
+localStorage.removeItem('sb-col');
+document.body.classList.remove('sidebar-collapsed');
+const _hdr=document.querySelector('header');if(_hdr)_hdr.classList.remove('collapsed');

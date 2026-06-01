@@ -10,11 +10,9 @@
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <script>(function(){const t=localStorage.getItem('wb-theme')||'light';document.documentElement.setAttribute('data-theme',t);})()</script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/gridstack@10.3.1/dist/gridstack.min.css">
-<script src="https://cdn.jsdelivr.net/npm/gridstack@10.3.1/dist/gridstack-all.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/cos-js-sdk-v5/dist/cos-js-sdk-v5.min.js"></script>
 <!-- ===== CSS ===== -->
-<link rel="stylesheet" href="assets/app.css">
+<link rel="stylesheet" href="assets/app.css?v=redesign-topnav-fix5">
 </head>
 <body>
 <div id="toast"></div>
@@ -26,7 +24,6 @@
   <div class="gvc-desc">登录后查看团队数据</div>
   <button class="btn-p" style="margin-top:0;width:100%" onclick="openLogin()">立即登录</button>
 </div>
-<button id="sidebar-tab" onclick="toggleSidebar()" title="收起/展开导航">‹</button>
 <div id="mobile-overlay" onclick="closeMobileDrawer()"></div>
 <div id="mobile-topbar">
   <button id="mobile-menu-btn" onclick="toggleMobileDrawer()"><span></span><span></span><span></span></button>
@@ -48,25 +45,30 @@
     <span class="brand-name">AI中台</span>
   </div>
   <div class="seg" id="seg">
-    <button class="active" onclick="switchTab('overview',0)">数据总览</button>
-    <button onclick="switchTab('tasks',1)">任务看板</button>
-    <button onclick="switchTab('credits',2)">积分管理</button>
-    <button id="score-nav-btn" onclick="switchTab('ability',3)" style="display:none">成效分析</button>
+    <button class="active" onclick="switchTab('overview',0)"><span class="nav-num">01</span>数据总览</button>
+    <button onclick="switchTab('tasks',1)"><span class="nav-num">02</span>任务看板</button>
+    <button onclick="switchTab('credits',2)"><span class="nav-num">03</span>积分管理</button>
+    <button id="score-nav-btn" onclick="switchTab('ability',3)" style="display:none"><span class="nav-num">04</span>成效分析</button>
+    <span class="nav-divider" id="nav-mgmt-label" style="display:none"></span>
+    <button id="team-mgr-nav" onclick="switchTab('team',5)" style="display:none">团队管理</button>
+    <button id="user-mgr-nav" onclick="switchTab('people',6)" style="display:none">人员管理</button>
     <button id="oplog-nav-btn" onclick="switchTab('oplog',4)" style="display:none">操作日志</button>
   </div>
-  <details class="notif-panel" id="notif-panel" style="display:none">
-    <summary>
-      <span class="notif-title">通知</span>
-      <span class="notif-badge" id="notif-badge">0</span>
-    </summary>
-    <div class="notif-tools" id="notif-tools">
-      <button class="notif-read-all" onclick="markAllNotificationsRead(event)">一键已读</button>
-    </div>
-    <div class="notif-list" id="notif-list">
-      <div class="empty-state" style="padding:16px 8px;font-size:12px">暂无通知</div>
-    </div>
-  </details>
   <div class="hdr-right">
+    <details class="notif-panel" id="notif-panel" style="display:none">
+      <summary>
+        <span class="notif-title">通知</span>
+        <span class="notif-badge" id="notif-badge">0</span>
+      </summary>
+      <div class="notif-popup">
+        <div class="notif-tools" id="notif-tools">
+          <button class="notif-read-all" onclick="markAllNotificationsRead(event)">一键已读</button>
+        </div>
+        <div class="notif-list" id="notif-list">
+          <div class="empty-state" style="padding:16px 8px;font-size:12px">暂无通知</div>
+        </div>
+      </div>
+    </details>
     <div id="team-switcher" class="team-switch"></div>
     <div id="guest-state"><button class="btn-login" onclick="openLogin()">登录</button></div>
     <div class="user-pill" id="user-pill" onclick="doLogout()">
@@ -74,12 +76,11 @@
       <span class="uname" id="user-name-disp">—</span>
       <span class="role-tag" id="user-role-tag">—</span>
     </div>
-    <button class="icon-btn" id="team-mgr-btn" style="display:none" onclick="openTeamMgr()" title="团队管理">⚙</button>
-    <button class="icon-btn" id="user-mgr-btn" style="display:none" onclick="openUserMgr()" title="人员管理">👥</button>
+    <button class="icon-btn" id="theme-btn" onclick="toggleTheme()" title="切换深浅主题">☀</button>
     <button class="icon-btn" onclick="downloadWidget()" title="下载桌面浮窗（Windows）">⬇</button>
-    <button class="icon-btn" id="theme-btn" onclick="toggleTheme()">☀</button>
   </div>
 </header>
+
 
 <div class="main">
 
@@ -93,62 +94,69 @@
   </div>
 
   <section class="overview-dashboard">
-    <div class="overview-money-strip">
-      <div class="ov-money-card" onclick="overviewGoTasks('all')" title="查看任务看板">
-        <span>消耗</span>
-        <strong id="ov-cost" class="ov-kpi-num">—</strong>
-        <small>与看板消耗口径一致</small>
+    <!-- Bento Zone 01: 经营概览 -->
+    <section class="bento-zone cream">
+      <div class="zone-head"><span class="kicker">01 今日概览</span></div>
+      <div class="overview-money-strip">
+        <div class="ov-money-card" onclick="overviewGoTasks('all')" title="查看任务看板">
+          <span>消耗</span>
+          <strong id="ov-cost" class="ov-kpi-num">—</strong>
+          <small>与看板消耗口径一致</small>
+        </div>
+        <div class="ov-money-card" onclick="overviewGoTasks('done')" title="查看已完成任务">
+          <span>成交</span>
+          <strong id="ov-pay" class="ov-kpi-num">—</strong>
+          <small>同步已完成任务成交</small>
+        </div>
+        <div class="ov-money-card" onclick="overviewGoTasks('done')" title="查看已完成任务">
+          <span>ROI</span>
+          <strong id="ov-roi" class="ov-kpi-num">—</strong>
+          <small>成交 / 消耗</small>
+        </div>
       </div>
-      <div class="ov-money-card" onclick="overviewGoTasks('done')" title="查看已完成任务">
-        <span>成交</span>
-        <strong id="ov-pay" class="ov-kpi-num">—</strong>
-        <small>同步已完成任务成交</small>
-      </div>
-      <div class="ov-money-card" onclick="overviewGoTasks('done')" title="查看已完成任务">
-        <span>ROI</span>
-        <strong id="ov-roi" class="ov-kpi-num">—</strong>
-        <small>成交 / 消耗</small>
-      </div>
-    </div>
 
-    <div class="overview-kpi-strip">
-      <div class="ov-kpi-tile ov-red" onclick="overviewGoTasks('all')" title="查看全部任务">
-        <div class="ov-kpi-icon">▣</div>
-        <div>
-          <span>总下单数</span>
-          <strong id="ov-total-orders">0</strong>
-          <small id="ov-total-tasks">0 个任务</small>
+      <div class="overview-kpi-strip">
+        <div class="ov-kpi-tile ov-red" onclick="overviewGoTasks('all')" title="查看全部任务">
+          <div class="ov-kpi-icon">▣</div>
+          <div>
+            <span>总下单数</span>
+            <strong id="ov-total-orders">0</strong>
+            <small id="ov-total-tasks">0 个任务</small>
+          </div>
+        </div>
+        <div class="ov-kpi-tile ov-orange" onclick="overviewGoTasks('done')" title="查看已完成任务">
+          <div class="ov-kpi-icon">▰</div>
+          <div>
+            <span>制作条数</span>
+            <strong id="ov-made-orders">0</strong>
+            <small>已完成产出</small>
+          </div>
+        </div>
+        <div class="ov-kpi-tile ov-blue" onclick="overviewGoTasks('unassigned')" title="查看待分配任务">
+          <div class="ov-kpi-icon">↗</div>
+          <div>
+            <span>待分配</span>
+            <strong id="ov-pending-orders">0</strong>
+            <small>待中台分配</small>
+          </div>
+        </div>
+        <div class="ov-kpi-tile ov-warn" onclick="overviewGoTasks('all')" title="查看任务看板">
+          <div class="ov-kpi-icon">!</div>
+          <div>
+            <span>逾期风险</span>
+            <strong id="ov-overdue-count">0</strong>
+            <small>未完成逾期任务</small>
+          </div>
         </div>
       </div>
-      <div class="ov-kpi-tile ov-orange" onclick="overviewGoTasks('done')" title="查看已完成任务">
-        <div class="ov-kpi-icon">▰</div>
-        <div>
-          <span>制作条数</span>
-          <strong id="ov-made-orders">0</strong>
-          <small>已完成产出</small>
-        </div>
-      </div>
-      <div class="ov-kpi-tile ov-blue" onclick="overviewGoTasks('unassigned')" title="查看待分配任务">
-        <div class="ov-kpi-icon">↗</div>
-        <div>
-          <span>待分配</span>
-          <strong id="ov-pending-orders">0</strong>
-          <small>待中台分配</small>
-        </div>
-      </div>
-      <div class="ov-kpi-tile ov-warn" onclick="overviewGoTasks('all')" title="查看任务看板">
-        <div class="ov-kpi-icon">!</div>
-        <div>
-          <span>逾期风险</span>
-          <strong id="ov-overdue-count">0</strong>
-          <small>未完成逾期任务</small>
-        </div>
-      </div>
-    </div>
-    <div id="ov-kind-stat" style="display:flex;gap:16px;padding:8px 0 2px;font-size:12px;color:var(--t2)"></div>
+      <div id="ov-kind-stat" style="display:flex;gap:16px;padding:10px 0 0;font-size:12px;color:var(--t2)"></div>
+    </section>
 
     <div class="overview-layout">
       <div class="overview-left">
+        <!-- Bento Zone 02: 数据洞察 (wraps only left chart grids) -->
+        <section class="bento-zone oatmeal" style="padding-bottom:18px">
+          <div class="zone-head"><span class="kicker">02 数据洞察</span></div>
         <div class="overview-chart-grid">
           <div class="ov-panel ov-panel-product">
             <div class="ov-panel-head">
@@ -207,6 +215,7 @@
             </table>
           </div>
         </div>
+        </section><!-- end Bento Zone 02 -->
       </div>
 
       <aside class="overview-right">
@@ -226,6 +235,8 @@
 
 <!-- ===== TAB: 看板 ===== -->
 <div class="tab" id="tab-tasks">
+  <section class="bento-zone paper">
+  <div class="zone-head"><span class="kicker">02 任务排期</span></div>
   <div class="pipeline" style="margin-bottom:16px">
     <div class="pipe-stage" data-status="unassigned" style="cursor:pointer" onclick="setStatus('unassigned')">
       <div class="pipe-label"><span class="pipe-dot" style="background:var(--t3)"></span>待分配</div>
@@ -289,9 +300,18 @@
       <input class="fi" type="date" id="cost-date-end" onchange="setCostSpecificDate()" style="display:none;width:132px;padding:5px 10px;font-size:12px;border-radius:20px">
       <button onclick="syncAllStatCost()" style="padding:7px 14px;border-radius:20px;border:none;background:var(--orange);color:#fff;font-size:12px;font-weight:700;cursor:pointer;font-family:inherit">同步</button>
     </div>
+    <select id="task-sort" class="asset-sort-sel" onchange="setTaskSort(this.value)" title="排序">
+      <option value="latest">默认排序</option>
+      <option value="due-asc">截止 近→远</option>
+      <option value="due-desc">截止 远→近</option>
+      <option value="roi-desc">ROI 高→低</option>
+      <option value="roi-asc">ROI 低→高</option>
+      <option value="cost-desc">消耗 高→低</option>
+      <option value="pay-desc">成交 高→低</option>
+    </select>
     <button class="btn-new" id="new-task-btn" onclick="openNewTask()">+ 新建任务</button>
-    <button id="batch-mode-btn" style="display:none;padding:8px 14px;border-radius:20px;border:1.5px solid var(--sep2);background:transparent;color:var(--t2);font-size:13px;font-weight:700;cursor:pointer;font-family:inherit;white-space:nowrap" onclick="toggleBatchMode()">☐ 多选</button>
-    <button id="batch-edit-all-btn" style="display:none;padding:8px 14px;border-radius:20px;border:1.5px solid var(--orange);background:transparent;color:var(--orange);font-size:13px;font-weight:700;cursor:pointer;font-family:inherit;white-space:nowrap" onclick="openBatchEditModal('filtered')">✎ 批量改全部</button>
+    <button id="batch-mode-btn" style="display:none;padding:8px 14px;border-radius:20px;border:1.5px solid var(--blue);background:var(--blue-bg);color:var(--blue);font-size:13px;font-weight:700;cursor:pointer;font-family:inherit;white-space:nowrap" onclick="toggleBatchMode()">☐ 多选</button>
+    <button id="batch-edit-all-btn" style="display:none;padding:8px 14px;border-radius:20px;border:none;background:var(--orange);color:#fff;font-size:13px;font-weight:700;cursor:pointer;font-family:inherit;white-space:nowrap;box-shadow:0 4px 12px rgba(0,0,0,.08)" onclick="openBatchEditModal('filtered')">✎ 批量改全部</button>
     <button id="csv-import-btn" style="display:none;padding:8px 18px;border-radius:20px;border:1.5px solid var(--green);background:transparent;color:var(--green);font-size:13px;font-weight:700;cursor:pointer;font-family:inherit;white-space:nowrap" onclick="openCsvImport('成片')">↑ 导入成片</button>
     <button id="csv-import-material-btn" style="display:none;padding:8px 18px;border-radius:20px;border:1.5px solid var(--blue);background:transparent;color:var(--blue);font-size:13px;font-weight:700;cursor:pointer;font-family:inherit;white-space:nowrap" onclick="openCsvImport('素材')">↑ 导入素材</button>
   </div>
@@ -315,11 +335,14 @@
     </div>
   </div>
   <div class="task-list" id="task-list"><div class="empty-state">加载中...</div></div>
+  </section><!-- end bento-zone paper -->
 </div>
 
 <!-- ===== TAB: 积分 ===== -->
 <div class="tab" id="tab-credits">
-  <div class="stat-grid" style="margin-bottom:24px">
+  <section class="bento-zone cream">
+    <div class="zone-head"><span class="kicker">01 积分额度</span></div>
+    <div class="stat-grid">
     <div class="stat-card">
       <div class="stat-icon" style="background:var(--blue-bg);color:var(--blue)">◈</div>
       <div style="display:flex;align-items:baseline;gap:8px">
@@ -349,10 +372,13 @@
       <div class="stat-val" style="color:var(--red)" id="stat-c-used">—</div>
       <div class="stat-label">累计已消耗</div>
     </div>
-  </div>
+    </div>
+  </section>
 
-  <div class="sec" style="flex-wrap:wrap;gap:8px">
-    <span class="sec-title">产品账号额度</span>
+  <section class="bento-zone paper">
+    <div class="zone-head"><span class="kicker">02 产品账号额度</span></div>
+  <div class="sec" style="flex-wrap:wrap;gap:8px;margin-bottom:14px">
+    <span style="font-size:11px;color:var(--t3);font-weight:700">按时间筛选消耗口径</span>
     <div class="date-filter" id="quota-date-filter" style="margin-left:auto">
       <button class="chip on" onclick="setQuotaCostRange('all',this)">全部</button>
       <button class="chip" onclick="setQuotaCostRange('today',this)">今天</button>
@@ -365,12 +391,13 @@
     </div>
   </div>
   <div class="quota-cards" id="prod-grid"></div>
+  </section>
 
-  <div id="login-hint-credits" style="background:var(--bg2);border:.5px solid var(--sep2);border-radius:14px;padding:20px;text-align:center;font-size:13px;color:var(--t2);margin-bottom:28px">
+  <section class="bento-zone oatmeal">
+    <div class="zone-head"><span class="kicker">03 积分流水</span></div>
+  <div id="login-hint-credits" style="background:var(--bg2);border:.5px solid var(--sep2);border-radius:14px;padding:20px;text-align:center;font-size:13px;color:var(--t2);margin-bottom:14px">
     登录后可查看操作记录，管理员可增加积分
   </div>
-
-  <div class="sec"><span class="sec-title">操作记录</span></div>
   <div class="toolbar">
     <div class="date-filter">
       <button class="chip on" onclick="setLogDateRange('all',this)">全部</button>
@@ -390,14 +417,17 @@
     <tbody id="log-body"><tr><td colspan="7" class="empty-state" style="padding:24px;text-align:center">加载中...</td></tr></tbody>
     </table>
   </div>
+  </section>
 </div>
 
 <!-- ===== TAB: 评分 ===== -->
 <div class="tab" id="tab-score">
-  <div class="perf-seg" style="margin-bottom:18px">
-    <button onclick="switchTab('ability',3)">能力画像</button>
-    <button class="on" onclick="switchTab('score',3)">人员评分</button>
-  </div>
+  <section class="bento-zone paper">
+    <div class="zone-head"><span class="kicker">04 成效分析 · 人员评分</span></div>
+    <div class="perf-seg" style="margin-bottom:18px">
+      <button onclick="switchTab('ability',3)">能力画像</button>
+      <button class="on" onclick="switchTab('score',3)">人员评分</button>
+    </div>
   <div class="toolbar" style="margin-bottom:16px">
     <div class="chips">
       <button class="chip on" id="score-chip-week" onclick="setScoreDim('week',this)">按周</button>
@@ -436,14 +466,17 @@
       <tbody id="score-tbody"><tr><td colspan="7" style="text-align:center;padding:28px;color:var(--t3)">加载中...</td></tr></tbody>
     </table>
   </div>
+  </section>
 </div>
 
 <!-- ===== TAB: 能力画像 ===== -->
 <div class="tab" id="tab-ability">
-  <div class="perf-seg" style="margin-bottom:18px">
-    <button class="on" onclick="switchTab('ability',3)">能力画像</button>
-    <button onclick="switchTab('score',3)">人员评分</button>
-  </div>
+  <section class="bento-zone paper">
+    <div class="zone-head"><span class="kicker">04 成效分析 · 能力画像</span></div>
+    <div class="perf-seg" style="margin-bottom:18px">
+      <button class="on" onclick="switchTab('ability',3)">能力画像</button>
+      <button onclick="switchTab('score',3)">人员评分</button>
+    </div>
   <div class="toolbar" style="margin-bottom:20px">
     <div class="kind-filter-chips" style="display:flex;gap:4px;flex-shrink:0">
       <button class="chip on" data-kind="" onclick="setAdminKindFilter('')">全部</button>
@@ -472,26 +505,76 @@
   </div>
   <div id="ab-product-section" class="ab-section"></div>
   <div id="ab-mtype-section" class="ab-section"></div>
+  </section>
 </div>
 
 <!-- ===== TAB: 操作日志 ===== -->
 <div class="tab" id="tab-oplog">
-  <div class="toolbar" style="margin-bottom:16px">
-    <select id="oplog-team-sel" class="fs" onchange="loadOpLogs()" style="width:auto;padding:7px 14px;border-radius:20px;font-size:12px">
-      <option value="">全部团队</option>
-    </select>
-    <button onclick="loadOpLogs()" class="btn-sec" style="padding:7px 14px;font-size:12px">刷新</button>
-  </div>
-  <div class="log-wrap">
-    <table id="oplog-table">
-      <thead><tr>
-        <th>时间</th><th>操作人</th><th>团队</th><th>操作</th><th>对象</th><th>备注</th>
-      </tr></thead>
-      <tbody id="oplog-tbody">
-        <tr><td colspan="6" style="text-align:center;padding:28px;color:var(--t3)">点击「刷新」加载日志</td></tr>
-      </tbody>
-    </table>
-  </div>
+  <section class="bento-zone paper">
+    <div class="zone-head"><span class="kicker">日志 · 操作记录</span></div>
+    <div class="toolbar" style="margin-bottom:16px">
+      <select id="oplog-team-sel" class="fs" onchange="loadOpLogs()" style="width:auto;padding:7px 14px;border-radius:20px;font-size:12px">
+        <option value="">全部团队</option>
+      </select>
+      <button onclick="loadOpLogs()" class="btn-sec" style="padding:7px 14px;font-size:12px">刷新</button>
+    </div>
+    <div class="log-wrap">
+      <table id="oplog-table">
+        <thead><tr>
+          <th>时间</th><th>操作人</th><th>团队</th><th>操作</th><th>对象</th><th>备注</th>
+        </tr></thead>
+        <tbody id="oplog-tbody">
+          <tr><td colspan="6" style="text-align:center;padding:28px;color:var(--t3)">点击「刷新」加载日志</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+</div>
+
+<!-- ===== TAB: 团队管理 ===== -->
+<div class="tab" id="tab-team">
+  <section class="bento-zone paper">
+    <div class="zone-head"><span class="kicker">管理 · 团队管理</span></div>
+    <div id="tm-list" style="margin-bottom:18px"></div>
+    <div style="border-top:1px solid var(--sep2);padding-top:14px">
+      <div style="font-size:12px;font-weight:700;color:var(--t2);margin-bottom:10px">新建团队</div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <div class="fg" style="flex:1;min-width:180px;margin:0"><label class="fl">团队名</label><input class="fi" type="text" id="tm-new-name" placeholder="如：抖音6组"></div>
+        <div class="fg" style="width:100px;margin:0"><label class="fl">配额</label><input class="fi" type="number" id="tm-new-quota" min="0" placeholder="0"></div>
+        <div class="fg" style="width:72px;margin:0"><label class="fl">颜色</label><input class="fi" type="color" id="tm-new-color" value="#3B82F6" style="padding:2px;height:38px"></div>
+        <button class="btn-p" style="margin:0;align-self:flex-end;padding:9px 22px" onclick="saveNewTeam()">新建团队</button>
+      </div>
+      <div class="err-msg" id="tm-err" style="margin-top:8px"></div>
+    </div>
+  </section>
+</div>
+
+<!-- ===== TAB: 人员管理 ===== -->
+<div class="tab" id="tab-people">
+  <section class="bento-zone paper">
+    <div class="zone-head"><span class="kicker">管理 · 人员管理</span></div>
+    <div id="um-list" style="margin-bottom:18px"></div>
+    <div style="border-top:1px solid var(--sep2);padding-top:14px">
+      <div style="font-size:12px;font-weight:700;color:var(--t2);margin-bottom:10px">新增人员</div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px">
+        <div class="fg" style="margin:0"><label class="fl">账号</label><input class="fi" type="text" id="um-username" placeholder="登录账号"></div>
+        <div class="fg" style="margin:0"><label class="fl">初始密码</label><input class="fi" type="text" id="um-pwd" placeholder="初始密码"></div>
+        <div class="fg" style="margin:0"><label class="fl">姓名</label><input class="fi" type="text" id="um-name" placeholder="显示姓名"></div>
+        <div class="fg" style="margin:0"><label class="fl">角色</label>
+          <select class="fi" id="um-role">
+            <option value="member">组员</option>
+            <option value="editor">编导</option>
+            <option value="admin">管理员</option>
+            <option value="viewer">领导</option>
+          </select>
+        </div>
+        <div class="fg" style="margin:0"><label class="fl">所属团队</label><select class="fi" id="um-team"></select></div>
+        <div class="fg" style="margin:0;max-width:80px"><label class="fl">颜色</label><input class="fi" type="color" id="um-color" value="#3B82F6" style="padding:2px;height:38px"></div>
+      </div>
+      <div style="margin-top:10px"><button class="btn-p" style="margin:0;padding:9px 22px" onclick="saveNewUser()">添加人员</button></div>
+      <div class="err-msg" id="um-err" style="margin-top:8px"></div>
+    </div>
+  </section>
 </div>
 </div>
 
@@ -664,63 +747,7 @@
   </div>
 </div>
 
-<!-- Team Management Modal (super admin only) -->
-<div class="overlay" id="team-mgr-overlay" onclick="if(event.target===this)closeTeamMgr()">
-  <div class="modal" style="max-width:480px">
-    <div class="modal-title">团队管理</div>
-    <div id="tm-list" style="max-height:300px;overflow-y:auto;margin-bottom:14px"></div>
-    <div style="border-top:1px solid var(--sep2);padding-top:12px">
-      <div style="font-size:12px;font-weight:700;color:var(--t2);margin-bottom:8px">新建团队</div>
-      <div style="display:flex;gap:8px">
-        <div class="fg" style="flex:1"><label class="fl">团队名</label><input class="fi" type="text" id="tm-new-name" placeholder="如：抖音6组"></div>
-        <div class="fg" style="width:84px"><label class="fl">配额</label><input class="fi" type="number" id="tm-new-quota" min="0" placeholder="0"></div>
-        <div class="fg" style="width:56px"><label class="fl">颜色</label><input class="fi" type="color" id="tm-new-color" value="#3B82F6" style="padding:2px;height:38px"></div>
-      </div>
-      <div class="err-msg" id="tm-err"></div>
-      <div class="modal-row">
-        <button class="btn-sec" onclick="closeTeamMgr()">关闭</button>
-        <button class="btn-p" style="flex:1;margin-top:0" onclick="saveNewTeam()">新建</button>
-      </div>
-    </div>
-  </div>
-</div>
-
-<!-- User Management Modal -->
-<div class="overlay" id="user-mgr-overlay" onclick="if(event.target===this)closeUserMgr()">
-  <div class="modal" style="max-width:460px">
-    <div class="modal-title">人员管理</div>
-    <div id="um-list" style="max-height:260px;overflow-y:auto;margin-bottom:14px"></div>
-    <div style="border-top:1px solid var(--sep2);padding-top:12px">
-      <div style="font-size:12px;font-weight:700;color:var(--t2);margin-bottom:8px">新增人员</div>
-      <div style="display:flex;gap:8px">
-        <div class="fg" style="flex:1"><label class="fl">账号</label><input class="fi" type="text" id="um-username" placeholder="登录账号"></div>
-        <div class="fg" style="flex:1"><label class="fl">初始密码</label><input class="fi" type="text" id="um-pwd" placeholder="初始密码"></div>
-      </div>
-      <div style="display:flex;gap:8px">
-        <div class="fg" style="flex:1"><label class="fl">姓名</label><input class="fi" type="text" id="um-name" placeholder="显示姓名"></div>
-        <div class="fg" style="width:104px"><label class="fl">角色</label>
-          <select class="fi" id="um-role">
-            <option value="member">组员</option>
-            <option value="editor">编导</option>
-            <option value="admin">管理员</option>
-            <option value="viewer">领导</option>
-          </select>
-        </div>
-        <div class="fg" style="width:56px"><label class="fl">颜色</label><input class="fi" type="color" id="um-color" value="#3B82F6" style="padding:2px;height:38px"></div>
-      </div>
-      <div style="display:flex;gap:8px">
-        <div class="fg" style="flex:1"><label class="fl">所属团队</label>
-          <select class="fi" id="um-team"></select>
-        </div>
-      </div>
-      <div class="err-msg" id="um-err"></div>
-      <div class="modal-row">
-        <button class="btn-sec" onclick="closeUserMgr()">关闭</button>
-        <button class="btn-p" style="flex:1;margin-top:0" onclick="saveNewUser()">添加</button>
-      </div>
-    </div>
-  </div>
-</div>
+<!-- (Team / People management moved into independent tabs: #tab-team / #tab-people) -->
 
 <!-- New Task Modal -->
 <div class="overlay" id="new-task-overlay">
@@ -828,6 +855,6 @@
 </div>
 
 <!-- ===== JAVASCRIPT ===== -->
-<script src="assets/app.js"></script>
+<script src="assets/app.js?v=redesign-topnav-fix5"></script>
 </body>
 </html>
