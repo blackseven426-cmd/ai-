@@ -12,7 +12,7 @@
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/cos-js-sdk-v5/dist/cos-js-sdk-v5.min.js"></script>
 <!-- ===== CSS ===== -->
-<link rel="stylesheet" href="assets/app.css?v=redesign-step7">
+<link rel="stylesheet" href="assets/app.css?v=redesign-step7-mgmt">
 </head>
 <body>
 <div id="toast"></div>
@@ -52,6 +52,8 @@
     <button onclick="switchTab('credits',2)"><span class="nav-num">03</span>积分管理</button>
     <button id="score-nav-btn" onclick="switchTab('ability',3)" style="display:none"><span class="nav-num">04</span>成效分析</button>
     <p class="nav-section-label" id="nav-mgmt-label" style="display:none">管理</p>
+    <button id="team-mgr-nav" onclick="openTeamMgr()" style="display:none"><span class="nav-num">团</span>团队管理</button>
+    <button id="user-mgr-nav" onclick="openUserMgr()" style="display:none"><span class="nav-num">人</span>人员管理</button>
     <button id="oplog-nav-btn" onclick="switchTab('oplog',4)" style="display:none"><span class="nav-num">志</span>操作日志</button>
   </div>
   <details class="notif-panel" id="notif-panel" style="display:none">
@@ -74,8 +76,6 @@
       <span class="uname" id="user-name-disp">—</span>
       <span class="role-tag" id="user-role-tag">—</span>
     </div>
-    <button class="icon-btn" id="team-mgr-btn" style="display:none" onclick="openTeamMgr()" title="团队管理">⚙</button>
-    <button class="icon-btn" id="user-mgr-btn" style="display:none" onclick="openUserMgr()" title="人员管理">👥</button>
     <button class="icon-btn" onclick="downloadWidget()" title="下载桌面浮窗（Windows）">⬇</button>
   </div>
 </header>
@@ -869,6 +869,6 @@
 </div>
 
 <!-- ===== JAVASCRIPT ===== -->
-<script src="assets/app.js?v=redesign-step7"></script>
+<script src="assets/app.js?v=redesign-step7-mgmt"></script>
 </body>
 </html>
