@@ -12,7 +12,7 @@
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/cos-js-sdk-v5/dist/cos-js-sdk-v5.min.js"></script>
 <!-- ===== CSS ===== -->
-<link rel="stylesheet" href="assets/app.css?v=redesign-step6-card2">
+<link rel="stylesheet" href="assets/app.css?v=redesign-step6-card3">
 </head>
 <body>
 <div id="toast"></div>
@@ -314,8 +314,8 @@
       <option value="pay-desc">成交 高→低</option>
     </select>
     <button class="btn-new" id="new-task-btn" onclick="openNewTask()">+ 新建任务</button>
-    <button id="batch-mode-btn" style="display:none;padding:8px 14px;border-radius:20px;border:1.5px solid var(--sep2);background:transparent;color:var(--t2);font-size:13px;font-weight:700;cursor:pointer;font-family:inherit;white-space:nowrap" onclick="toggleBatchMode()">☐ 多选</button>
-    <button id="batch-edit-all-btn" style="display:none;padding:8px 14px;border-radius:20px;border:1.5px solid var(--orange);background:transparent;color:var(--orange);font-size:13px;font-weight:700;cursor:pointer;font-family:inherit;white-space:nowrap" onclick="openBatchEditModal('filtered')">✎ 批量改全部</button>
+    <button id="batch-mode-btn" style="display:none;padding:8px 14px;border-radius:20px;border:1.5px solid var(--blue);background:var(--blue-bg);color:var(--blue);font-size:13px;font-weight:700;cursor:pointer;font-family:inherit;white-space:nowrap" onclick="toggleBatchMode()">☐ 多选</button>
+    <button id="batch-edit-all-btn" style="display:none;padding:8px 14px;border-radius:20px;border:none;background:var(--orange);color:#fff;font-size:13px;font-weight:700;cursor:pointer;font-family:inherit;white-space:nowrap;box-shadow:0 4px 12px rgba(0,0,0,.08)" onclick="openBatchEditModal('filtered')">✎ 批量改全部</button>
     <button id="csv-import-btn" style="display:none;padding:8px 18px;border-radius:20px;border:1.5px solid var(--green);background:transparent;color:var(--green);font-size:13px;font-weight:700;cursor:pointer;font-family:inherit;white-space:nowrap" onclick="openCsvImport('成片')">↑ 导入成片</button>
     <button id="csv-import-material-btn" style="display:none;padding:8px 18px;border-radius:20px;border:1.5px solid var(--blue);background:transparent;color:var(--blue);font-size:13px;font-weight:700;cursor:pointer;font-family:inherit;white-space:nowrap" onclick="openCsvImport('素材')">↑ 导入素材</button>
   </div>
@@ -869,6 +869,6 @@
 </div>
 
 <!-- ===== JAVASCRIPT ===== -->
-<script src="assets/app.js?v=redesign-step6-card2"></script>
+<script src="assets/app.js?v=redesign-step6-card3"></script>
 </body>
 </html>
