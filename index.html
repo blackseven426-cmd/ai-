@@ -316,7 +316,6 @@
     </select>
     <button class="btn-new" id="new-task-btn" onclick="openNewTask()">+ 新建任务</button>
     <button id="batch-mode-btn" style="display:none;padding:8px 14px;border-radius:20px;border:1.5px solid var(--blue);background:var(--blue-bg);color:var(--blue);font-size:13px;font-weight:700;cursor:pointer;font-family:inherit;white-space:nowrap" onclick="toggleBatchMode()">☐ 多选</button>
-    <button id="batch-edit-all-btn" style="display:none;padding:8px 14px;border-radius:20px;border:none;background:var(--orange);color:#fff;font-size:13px;font-weight:700;cursor:pointer;font-family:inherit;white-space:nowrap;box-shadow:0 4px 12px rgba(0,0,0,.08)" onclick="openBatchEditModal('filtered')">✎ 批量改全部</button>
     <button id="csv-import-btn" style="display:none;padding:8px 18px;border-radius:20px;border:1.5px solid var(--green);background:transparent;color:var(--green);font-size:13px;font-weight:700;cursor:pointer;font-family:inherit;white-space:nowrap" onclick="openCsvImport('成片')">↑ 导入成片</button>
     <button id="csv-import-material-btn" style="display:none;padding:8px 18px;border-radius:20px;border:1.5px solid var(--blue);background:transparent;color:var(--blue);font-size:13px;font-weight:700;cursor:pointer;font-family:inherit;white-space:nowrap" onclick="openCsvImport('素材')">↑ 导入素材</button>
   </div>
@@ -642,6 +641,7 @@
     <div class="err-msg" id="be-err"></div>
     <div class="modal-row">
       <button class="btn-sec" onclick="closeBatchEditModal()">取消</button>
+      <button class="btn-sec" style="color:var(--red);border-color:rgba(255,69,58,.35)" onclick="batchDeleteSelected()">删除选中任务</button>
       <button class="btn-p" id="be-confirm" style="flex:1;margin-top:0" onclick="applyBatchEdit()">确认修改</button>
     </div>
   </div>
