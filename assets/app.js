@@ -346,6 +346,7 @@ function renderAll(){
   renderOverviewPanels();
   if(currentUser)loadNotifications(false);
   renderProdGrid();
+  renderAssignLoadPanel();
   renderCreditsSelects();
   renderLogs();
   renderTasks();
@@ -639,6 +640,57 @@ function animateProds(cid){
   setTimeout(()=>{
     document.querySelectorAll('#'+cid+' .qc-ring-fill').forEach(el=>{el.style.strokeDashoffset=el.dataset.offset;});
   },80);
+}
+
+// ── 近 N 天分配负荷（默认 7 天）：按当前团队 member 聚合任务数 / 产品 / 难度
+function computeRecentAssignLoad(days){
+  const d=days||7;
+  const cutoff=Date.now()-d*86400000;
+  const tid=getEffectiveTeamId();
+  const members=cachedUsers.filter(u=>u.role==='member'&&(tid==null||u.team_id===tid));
+  const map=new Map(members.map(u=>[u.id,{user:u,total:0,products:{},difficulties:{}}]));
+  for(const t of cachedTasks){
+    if(!t.assignee_id||!t.created_at)continue;
+    if(tid!=null&&t.team_id!=null&&t.team_id!==tid)continue;
+    if(new Date(t.created_at).getTime()<cutoff)continue;
+    const row=map.get(t.assignee_id);
+    if(!row)continue;
+    row.total++;
+    if(t.product)row.products[t.product]=(row.products[t.product]||0)+1;
+    if(t.difficulty)row.difficulties[t.difficulty]=(row.difficulties[t.difficulty]||0)+1;
+  }
+  return [...map.values()].sort((a,b)=>b.total-a.total);
+}
+function renderAssignLoadPanel(){
+  const box=document.getElementById('assign-load-list');
+  if(!box)return;
+  const rows=computeRecentAssignLoad(7);
+  if(!rows.length){
+    box.innerHTML='<div class="empty-state" style="padding:16px">当前团队暂无组员</div>';
+    return;
+  }
+  const max=Math.max(1,...rows.map(r=>r.total));
+  box.innerHTML=rows.map(r=>{
+    const u=r.user;
+    const heat=max>0?r.total/max:0;
+    const color=r.total===0?'var(--t3)':heat>=0.75?'var(--red)':heat>=0.5?'#F5A623':'var(--green)';
+    const prods=Object.entries(r.products).sort((a,b)=>b[1]-a[1]);
+    const shown=prods.slice(0,3);
+    const more=prods.length-3;
+    const prodHtml=shown.length
+      ? shown.map(([p,c])=>`<span class="alp-tag">${esc(p)} ×${c}</span>`).join('')+(more>0?`<span class="alp-tag alp-more">+${more}</span>`:'')
+      : '<span class="alp-empty">—</span>';
+    const diffEntries=Object.entries(r.difficulties).sort((a,b)=>a[0].localeCompare(b[0]));
+    const diffHtml=diffEntries.length
+      ? diffEntries.map(([d,c])=>`<span class="alp-diff alp-diff-${d}">${esc((DL[d]||d).replace(/^t\d\s*/,''))} ×${c}</span>`).join('')
+      : '<span class="alp-empty">—</span>';
+    return `<div class="alp-row">
+      <div class="alp-name"><span class="alp-dot" style="background:${esc(u.color||'#7A8599')}"></span>${esc(u.display_name)}</div>
+      <div class="alp-total" style="color:${color}">${r.total} 任务</div>
+      <div class="alp-prods">${prodHtml}</div>
+      <div class="alp-diffs">${diffHtml}</div>
+    </div>`;
+  }).join('');
 }
 
 // ════════════════════════════════════════════════════════════════
@@ -1267,62 +1319,91 @@ async function applyBatchEdit(){
 function openTaskDetail(id){
   const task=cachedTasks.find(t=>t.id===id);
   if(!task)return;
+  _renderTaskDetailView(task);
+  document.getElementById('task-detail-overlay').classList.add('show');
+}
+function _renderTaskDetailView(task){
+  document.getElementById('task-detail-body').innerHTML=_buildTaskDetailHtml(task);
+  if(task.status==='done'&&parseTaskUrls(task.task_url).length>1)loadUrlBreakdown(task);
+  _bindTaskDetailAutoSave(task.id);
+}
+// 渲染可编辑徽章：admin/可编辑者看到 select 风格徽章，普通用户看普通 badge
+function _renderEditableBadge(task,key,opts,canEdit,labelPrefix,extraClass){
+  const cur=task[key]??'';
+  if(!canEdit){
+    const curLabel=opts.find(o=>o[0]==cur)?.[1]||cur;
+    if(!curLabel)return '';
+    return `<span class="badge ${extraClass||''}" style="background:var(--bg4);color:var(--t2)">${esc(labelPrefix?labelPrefix+'：':'')}${esc(curLabel)}</span>`;
+  }
+  const optHtml=opts.map(([v,l])=>`<option value="${esc(String(v))}" ${String(v)===String(cur)?'selected':''}>${esc(l)}</option>`).join('');
+  return `<select class="td-badge-edit" data-key="${key}" onchange="applyTaskField(${task.id},'${key}',this.value||null)">${optHtml}</select>`;
+}
+function _renderStatusTabs(task,canEdit){
+  const stages=[
+    {key:'pending',label:'待分配',activeLabel:task.assignee?'已分配·待制作':'待分配'},
+    {key:'inprogress',label:'制作中'},
+    {key:'done',label:'已完成'},
+  ];
+  return `<div class="td-status-tabs">${stages.map(s=>{
+    const active=task.status===s.key;
+    const cls='td-status-tab'+(active?' active td-status-'+s.key:'')+(canEdit?'':' td-readonly');
+    const labelText=active&&s.activeLabel?s.activeLabel:s.label;
+    const click=canEdit?`onclick="switchTaskStatus(${task.id},'${s.key}')"`:'';
+    return `<div class="${cls}" ${click}>${labelText}</div>`;
+  }).join('')}</div>`;
+}
+function _buildTaskDetailHtml(task){
+  const id=task.id;
   const isAdmin=currentUser?.role==='admin';
-  const canEdit=currentUser?.role==='admin'||currentUser?.role==='member'||(currentUser?.role==='editor'&&task.orderer===currentUser?.display_name);
+  const canEdit=isAdmin||currentUser?.role==='member'||(currentUser?.role==='editor'&&task.orderer===currentUser?.display_name);
   const asgn=task.assignee;
-  const sl=task.status==='pending'?(task.assignee?'待制作':'待分配'):task.status==='inprogress'?'制作中':'已完成';
-  const sc=task.status==='pending'?'sc-p':task.status==='inprogress'?'sc-i':'sc-d';
 
+  // 元信息：#id · 创建时间 · 下单人 · 数量
+  const createdStr=task.created_at?fmtTime(new Date(task.created_at)):'';
+  const metaParts=[`#${id}`];
+  if(createdStr)metaParts.push('创建 '+createdStr);
+  if(task.orderer)metaParts.push('下单 '+task.orderer);
+  if(task.quantity>1)metaParts.push('×'+task.quantity+' 条');
+
+  // 可编辑徽章：难度 / 分类 / 项目 / 素材类型（只读）
+  const diffBadge=_renderEditableBadge(task,'difficulty',Object.entries(DL),canEdit);
+  const kindBadge=_renderEditableBadge(task,'task_kind',[['','未分类'],['成片','成片'],['素材','素材']],canEdit);
+  const prodOpts=[['','无项目']].concat(cachedAccounts.map(a=>[a.name,a.name]));
+  const prodBadge=_renderEditableBadge(task,'product',prodOpts,canEdit);
+  const matBadge=task.material_type?`<span class="badge" style="background:var(--bg4);color:var(--t3)">${esc(task.material_type)}</span>`:'';
+
+  // 截止日期：admin 可点击编辑
+  const dueHtml=canEdit
+    ?`<span class="td-due-edit">截止：<input type="date" value="${esc(task.due_date||'')}" onchange="applyTaskField(${id},'due_date',this.value||null)"></span>`
+    :(task.due_date?`<span>截止：${esc(task.due_date)}</span>`:'');
+
+  // 状态条
+  const statusTabs=_renderStatusTabs(task,canEdit);
+
+  // 制作人
   let assignSection='';
   if(isAdmin){
     const opts=cachedUsers.filter(u=>u.role==='member').map(u=>
       `<option value="${u.id}" ${asgn?.id===u.id?'selected':''}>${esc(u.display_name)}</option>`
     ).join('');
-    assignSection=`<div class="fg">
-      <label class="fl">分配给</label>
-      <div style="display:flex;gap:8px">
-        <select class="fs" id="td-assignee" style="flex:1"><option value="">未分配</option>${opts}</select>
-        <button style="padding:10px 14px;border-radius:10px;border:none;background:var(--blue);color:#fff;font-size:13px;font-weight:600;cursor:pointer;font-family:inherit" onclick="doAssign(${id})">保存</button>
-      </div>
+    assignSection=`<div class="td-assignee-row">
+      <select class="fs" id="td-assignee" onchange="applyTaskField(${id},'assignee_id',this.value?parseInt(this.value):null)"><option value="">未分配</option>${opts}</select>
+      ${asgn?`<div class="av-sm" style="background:${asgn.color}">${esc(asgn.display_name[0])}</div>`:''}
     </div>`;
   } else {
-    assignSection=`<div style="display:flex;align-items:center;gap:8px;margin-top:6px">
+    assignSection=`<div class="td-assignee-row">
       ${asgn?`<div class="av-sm" style="background:${asgn.color}">${esc(asgn.display_name[0])}</div><span style="font-size:13px">${esc(asgn.display_name)}</span>`:'<span style="font-size:13px;color:var(--t3)">未分配</span>'}
     </div>`;
   }
 
-  let statusActions='';
-  if(canEdit&&task.status!=='done'){
-    if(task.status==='pending'){
-      statusActions=`<button class="btn-p" style="background:var(--blue)" onclick="changeStatus(${id},'inprogress')">▶ 开始制作</button>`;
-    } else {
-      statusActions=`<button class="btn-p" style="background:var(--green);margin-bottom:0" id="btn-complete" onclick="showCompleteForm(${id})">✓ 状态已完成</button>`;
-    }
-  }
+  // 备注（失焦自动保存）
+  const notesSection=canEdit
+    ?`<div class="td-textarea-wrap">
+        <textarea class="fi" id="td-notes" style="min-height:76px;font-size:12px;line-height:1.6;resize:vertical" placeholder="添加备注 / 脚本...">${esc(task.notes||'')}</textarea>
+      </div>`
+    :(task.notes?`<div class="td-notes-readonly">${esc(task.notes)}</div>`:'<span style="font-size:12px;color:var(--t3)">暂无备注</span>');
 
-  const diffOpts=['t0','t1','t2','t3'].map(v=>
-    `<option value="${v}" ${task.difficulty===v?'selected':''}>${DL[v]||v}</option>`).join('');
-  const prodOpts=`<option value="">无</option>`+cachedAccounts.map(a=>
-    `<option value="${esc(a.name)}" ${task.product===a.name?'selected':''}>${esc(a.name)}</option>`).join('');
-  const statusOpts=[
-    ['pending','待分配'],
-    ['inprogress','制作中'],
-    ['done','已完成'],
-  ].map(([v,l])=>`<option value="${v}" ${task.status===v?'selected':''}>${l}</option>`).join('');
-
-  const kindOpts=`<option value="">未分类</option><option value="成片" ${task.task_kind==='成片'?'selected':''}>成片</option><option value="素材" ${task.task_kind==='素材'?'selected':''}>素材</option>`;
-  const editRow=isAdmin?`<hr class="sep-line">
-    <div style="font-size:11px;font-weight:600;color:var(--t3);text-transform:uppercase;letter-spacing:.07em;margin-bottom:10px">编辑任务</div>
-    <div class="task-edit-row" style="display:grid;grid-template-columns:1fr 1fr 1fr 1fr 1fr auto;gap:8px;align-items:end">
-      <div class="fg" style="margin:0"><label class="fl">状态</label><select class="fs" id="td-status">${statusOpts}</select></div>
-      <div class="fg" style="margin:0"><label class="fl">分类</label><select class="fs" id="td-kind">${kindOpts}</select></div>
-      <div class="fg" style="margin:0"><label class="fl">难度</label><select class="fs" id="td-diff">${diffOpts}</select></div>
-      <div class="fg" style="margin:0"><label class="fl">所属项目</label><select class="fs" id="td-product">${prodOpts}</select></div>
-      <div class="fg" style="margin:0"><label class="fl">截止日期</label><input class="fi" type="date" id="td-due" value="${esc(task.due_date||'')}"></div>
-      <button style="padding:10px 14px;border-radius:10px;border:none;background:var(--blue);color:#fff;font-size:13px;font-weight:600;cursor:pointer;font-family:inherit;white-space:nowrap;height:38px" onclick="saveTaskInfo(${id})">保存</button>
-    </div>
-    <div id="td-edit-msg" style="font-size:12px;color:var(--green);margin-top:6px;min-height:16px"></div>`:'';
-
+  // 素材链接区（保留原逻辑，加 onblur 自动保存）
   const _qty=taskQty(task);
   const _existingUrls=parseTaskUrls(task.task_url);
   const _urlInputsHtml=canEdit
@@ -1336,53 +1417,38 @@ function openTaskDetail(id){
     :_existingUrls.length
       ?_existingUrls.map((u,i)=>`<div style="margin-bottom:4px">${_qty>1?`<span style="font-size:11px;color:var(--t3)">${i+1}. </span>`:''}<a href="${esc(u)}" target="_blank" rel="noopener" style="font-size:12px;color:var(--blue);word-break:break-all">${esc(u)}</a></div>`).join('')
       :'<span style="font-size:12px;color:var(--t3)">暂无链接</span>';
-  const urlSection=`<hr class="sep-line">
-    <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px">
-      <div style="font-size:11px;font-weight:600;color:var(--t3);text-transform:uppercase;letter-spacing:.07em">素材链接</div>
-      ${canEdit?`<div style="display:flex;align-items:center;gap:6px;margin-left:auto">
-        <span style="font-size:11px;color:var(--t3)">条数</span>
-        <input class="fi" type="number" id="td-qty" min="1" max="20" value="${_qty}" style="width:56px;font-size:12px;text-align:center;padding:4px 6px">
-        <button onclick="saveTaskQty(${id})" style="padding:4px 10px;border-radius:7px;border:none;background:var(--bg4);color:var(--t1);font-size:11px;font-weight:600;cursor:pointer;font-family:inherit">更新</button>
-      </div>`:''}
-    </div>
-    ${_urlInputsHtml}
-    ${canEdit?`<div style="display:flex;gap:8px;align-items:center;margin-top:2px">
-      <button onclick="saveTaskUrl(${id})" style="padding:6px 12px;border-radius:8px;border:none;background:var(--bg4);color:var(--t1);font-size:12px;font-weight:600;cursor:pointer;font-family:inherit">保存</button>
-      <span id="td-url-msg" style="font-size:12px;color:var(--green);min-height:16px"></span>
-    </div>`:''}`;
   const _hasUrls=_existingUrls.length>0;
   const _multiUrl=_existingUrls.length>1;
   const _detailRs=task.stat_cost!=null?getTaskStatForRange(task):null;
   const _taskRoi=_detailRs&&_detailRs.cost>0?(_detailRs.pay/_detailRs.cost).toFixed(2):null;
-  const statCostSection=task.status==='done'?`<hr class="sep-line">
-    <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
-      <div style="display:flex;flex-direction:column;gap:2px">
-        <span style="font-size:10px;font-weight:600;color:var(--t3);text-transform:uppercase;letter-spacing:.07em">${_multiUrl?'总消耗':'消耗'}</span>
-        <span id="td-stat-cost" style="font-size:15px;font-weight:800;color:var(--orange);font-variant-numeric:tabular-nums">${_detailRs!=null?Number(_detailRs.cost).toLocaleString():'—'}</span>
+  const statCostSection=task.status==='done'?`<div class="td-section">
+    <div class="td-section-title">收益统计</div>
+    <div class="td-stat-row">
+      <div class="td-stat-cell">
+        <span class="td-stat-lbl">${_multiUrl?'总消耗':'消耗'}</span>
+        <span id="td-stat-cost" class="td-stat-val" style="color:var(--orange)">${_detailRs!=null?Number(_detailRs.cost).toLocaleString():'—'}</span>
       </div>
-      <div style="display:flex;flex-direction:column;gap:2px">
-        <span style="font-size:10px;font-weight:600;color:var(--t3);text-transform:uppercase;letter-spacing:.07em">${_multiUrl?'总成交':'成交金额'}</span>
-        <span id="td-pay-amount" style="font-size:15px;font-weight:800;color:var(--green);font-variant-numeric:tabular-nums">${_detailRs!=null?Number(_detailRs.pay).toLocaleString():'—'}</span>
+      <div class="td-stat-cell">
+        <span class="td-stat-lbl">${_multiUrl?'总成交':'成交金额'}</span>
+        <span id="td-pay-amount" class="td-stat-val" style="color:var(--green)">${_detailRs!=null?Number(_detailRs.pay).toLocaleString():'—'}</span>
       </div>
-      <div style="display:flex;flex-direction:column;gap:2px">
-        <span style="font-size:10px;font-weight:600;color:var(--t3);text-transform:uppercase;letter-spacing:.07em">ROI</span>
-        <span id="td-roi" style="font-size:15px;font-weight:800;color:var(--blue)">${_taskRoi??'—'}</span>
+      <div class="td-stat-cell">
+        <span class="td-stat-lbl">ROI</span>
+        <span id="td-roi" class="td-stat-val" style="color:var(--blue)">${_taskRoi??'—'}</span>
       </div>
       ${_hasUrls?`<button onclick="syncStatCost(${id})" style="margin-left:4px;padding:5px 12px;border-radius:8px;border:none;background:var(--orange-bg);color:var(--orange);font-size:12px;font-weight:600;cursor:pointer;font-family:inherit">同步</button>`:''}
       <span id="sync-err" style="font-size:12px;color:var(--red)"></span>
     </div>
     ${_multiUrl?`<div style="margin-top:10px">
-      <div style="font-size:10px;font-weight:600;color:var(--t3);text-transform:uppercase;letter-spacing:.07em;margin-bottom:6px">分素材明细</div>
+      <div class="td-stat-lbl" style="margin-bottom:6px">分素材明细</div>
       <div id="td-breakdown-rows" style="font-size:12px;color:var(--t3)">加载中...</div>
-    </div>`:''}`:'';
+    </div>`:''}
+  </div>`:'';
   const canViewArchive=isAdmin||currentUser?.role==='member';
   const canEditArchive=canViewArchive&&(isAdmin||(currentUser?.role==='member'&&task.assignee_id===currentUser?.id));
   const hasArchive=!!(task.ai_prompt||task.problems_and_issues);
-  const archiveSection=(task.status==='done'&&canViewArchive&&task.task_kind!=='成片')?`<hr class="sep-line">
-    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px">
-      <div style="font-size:11px;font-weight:600;color:var(--t3);text-transform:uppercase;letter-spacing:.07em">素材档案</div>
-      ${canEditArchive?`<button onclick="openArchiveEdit(${id})" style="padding:2px 8px;border-radius:6px;border:none;background:var(--bg4);color:var(--t2);font-size:11px;font-weight:600;cursor:pointer;font-family:inherit">${hasArchive?'编辑':'补录'}</button>`:''}
-    </div>
+  const archiveSection=(task.status==='done'&&canViewArchive&&task.task_kind!=='成片')?`<div class="td-section">
+    <div class="td-section-title">素材档案 ${canEditArchive?`<button onclick="openArchiveEdit(${id})" style="margin-left:auto;padding:2px 8px;border-radius:6px;border:none;background:var(--bg4);color:var(--t2);font-size:11px;font-weight:600;cursor:pointer;font-family:inherit">${hasArchive?'编辑':'补录'}</button>`:''}</div>
     <div id="archive-view-${id}">
       ${hasArchive?`
         ${task.ai_prompt?`<div style="margin-bottom:12px">
@@ -1414,68 +1480,183 @@ function openTaskDetail(id){
         <span id="ae-msg-${id}" style="font-size:12px;color:var(--green)"></span>
       </div>
     </div>
-  `:'';
-  document.getElementById('task-detail-body').innerHTML=`
-    <div style="margin-bottom:16px">
-      <div style="font-size:19px;font-weight:700;margin-bottom:10px;line-height:1.3">${esc(task.name)}</div>
-      <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px">
-        <span class="badge ${DC[task.difficulty]||'bd-t2'}">${esc(DL[task.difficulty]||task.difficulty)}</span>
-        <span class="s-chip ${sc}">${sl}</span>
-        ${task.product?`<span class="badge" style="background:var(--bg4);color:var(--t2)">${esc(task.product)}</span>`:''}
-        ${task.task_kind?`<span class="badge" style="background:${task.task_kind==='成片'?'var(--green)':'var(--blue)'};color:#fff;font-weight:700">${esc(task.task_kind)}</span>`:''}
-        ${task.material_type?`<span class="badge" style="background:var(--bg4);color:var(--t3)">${esc(task.material_type)}</span>`:''}
-      </div>
-      ${task.orderer?`<div style="font-size:12px;color:var(--t2)">下单人：${esc(task.orderer)}${task.quantity>1?` &nbsp;·&nbsp; <span style="color:var(--blue);font-weight:600">×${task.quantity} 条</span>`:''}</div>`:''}
-      ${!task.orderer&&task.quantity>1?`<div style="font-size:12px;color:var(--blue);font-weight:600">×${task.quantity} 条</div>`:''}
-      ${task.due_date?`<div style="font-size:12px;color:var(--t2);margin-top:3px">截止：${esc(task.due_date)}</div>`:''}
+  </div>`:'';
+
+  // 重组 URL section：标题行内嵌"条数"控制 + 保存提示，输入框失焦自动保存（在 _bindTaskDetailAutoSave 里绑定）
+  const urlControlHtml=canEdit?`<div style="display:inline-flex;align-items:center;gap:6px;margin-left:8px">
+    <span style="font-size:11px;color:var(--t3)">条数</span>
+    <input class="fi" type="number" id="td-qty" min="1" max="20" value="${_qty}" style="width:50px;font-size:11px;text-align:center;padding:3px 6px">
+    <button onclick="saveTaskQty(${id})" style="padding:3px 8px;border-radius:6px;border:none;background:var(--bg4);color:var(--t1);font-size:11px;font-weight:600;cursor:pointer;font-family:inherit">更新</button>
+  </div>`:'';
+  const urlSectionHtml=task.status==='done'?`<div class="td-section">
+    <div class="td-section-title">素材链接${urlControlHtml}<span class="td-save-hint" id="td-url-hint"></span></div>
+    ${_urlInputsHtml}
+  </div>`:'';
+
+  // 积分消耗显示
+  const creditSection=(task.status==='done'&&task.credit_cost>0)?`<div class="td-section">
+    <div style="display:flex;align-items:center;gap:8px"><span style="font-size:12px;color:var(--t2)">积分消耗</span><span style="font-size:15px;font-weight:800;color:var(--red)">-${task.credit_cost.toLocaleString()}</span></div>
+  </div>`:'';
+
+  return `
+    <div class="td-section td-first">
+      <div class="td-title">${esc(task.name)}</div>
+      <div class="td-meta">${metaParts.map(esc).join(' · ')}${dueHtml?' · '+dueHtml:''}</div>
+      <div class="td-meta-row">${diffBadge}${kindBadge}${prodBadge}${matBadge}</div>
       ${taskAttachmentHtml(task)}
-      ${canEdit
-        ?`<div style="margin-top:10px">
-          <textarea class="fi" id="td-notes" style="min-height:76px;font-size:12px;line-height:1.6;resize:vertical" placeholder="添加备注 / 脚本...">${esc(task.notes||'')}</textarea>
-          <div style="display:flex;align-items:center;gap:8px;margin-top:6px">
-            <button style="padding:6px 14px;border-radius:8px;border:none;background:var(--blue);color:#fff;font-size:12px;font-weight:600;cursor:pointer;font-family:inherit;transition:all .15s" onclick="saveTaskNotes(${id})">保存备注</button>
-            <span id="td-notes-msg" style="font-size:12px;color:var(--green);min-height:16px"></span>
-          </div>
-        </div>`
-        :task.notes?`<div style="font-size:12px;color:var(--t2);margin-top:10px;padding:10px 12px;background:var(--bg3);border-radius:8px;line-height:1.6;white-space:pre-wrap">${esc(task.notes)}</div>`:''}
     </div>
-    ${urlSection}
-    <hr class="sep-line">
-    <div style="font-size:11px;font-weight:600;color:var(--t3);text-transform:uppercase;letter-spacing:.07em;margin-bottom:8px">制作人</div>
-    ${assignSection}
-    ${editRow}
-    ${statusActions?`<hr class="sep-line"><div id="td-actions">${statusActions}</div>`:''}
-    ${task.status==='done'&&task.credit_cost>0?`<hr class="sep-line"><div style="display:flex;align-items:center;gap:8px"><span style="font-size:12px;color:var(--t2)">积分消耗</span><span style="font-size:15px;font-weight:700;color:var(--red)">-${task.credit_cost.toLocaleString()}</span></div>`:''}
+    <div class="td-section">
+      <div class="td-section-title">状态</div>
+      ${statusTabs}
+    </div>
+    <div class="td-section">
+      <div class="td-section-title">制作人</div>
+      ${assignSection}
+    </div>
+    <div class="td-section">
+      <div class="td-section-title">备注 / 脚本<span class="td-save-hint" id="td-notes-hint"></span></div>
+      ${notesSection}
+    </div>
+    ${urlSectionHtml}
+    ${creditSection}
     ${statCostSection}
     ${archiveSection}
-    <div id="complete-form" style="display:none">
-      <hr class="sep-line">
-      <div style="font-size:11px;font-weight:600;color:var(--t3);text-transform:uppercase;letter-spacing:.07em;margin-bottom:12px">记录积分消耗</div>
-      <div class="fg"><label class="fl">平台 *</label><select class="fs" id="cf-platform"><option value="">请选择</option><option value="jiemeng">即梦</option><option value="tapnow">tapnow</option><option value="cloud">云管家</option></select></div>
-      <div class="fg"><label class="fl">素材名称 *</label><input class="fi" type="text" id="cf-material" placeholder="输入素材名称"></div>
-      <div class="fg" id="cf-urls-wrapper"><label class="fl">素材链接 *</label><div id="cf-urls-container"></div></div>
-      <div class="fg"><label class="fl">积分消耗 *</label><input class="fi" type="number" id="cf-pts" placeholder="本次消耗积分" min="1" oninput="saveCfDraftCurrent()"></div>
-      <div class="fg"><label class="fl">AI 提示词 *</label><textarea class="fi" id="cf-ai-prompt" rows="3" placeholder="粘贴你这次使用的完整 prompt（至少 10 字）" style="min-height:76px;resize:vertical;font-size:12px;line-height:1.6" oninput="saveCfDraftCurrent()"></textarea></div>
-      <div class="fg">
-        <div style="display:flex;align-items:center;gap:8px;margin-bottom:5px">
-          <label class="fl" style="margin:0">遇到的问题/不足 *</label>
-          <span id="cf-edit-tags-btn" style="display:none;font-size:11px;color:var(--blue);cursor:pointer;font-weight:600" onclick="openTagEditor()">⚙ 编辑标签</span>
-        </div>
-        <div id="cf-quick-tags" style="display:flex;flex-wrap:wrap;gap:5px;margin-bottom:6px"></div>
-        <textarea class="fi" id="cf-problems" rows="3" placeholder="简要描述本次制作中遇到的问题（至少 2 字）" style="min-height:60px;resize:vertical;font-size:12px;line-height:1.6" oninput="saveCfDraftCurrent()"></textarea>
-      </div>
-      <div class="err-msg" id="cf-err"></div>
-      <div class="modal-row" style="margin-top:4px">
-        <button class="btn-sec" onclick="document.getElementById('complete-form').style.display='none';document.getElementById('td-actions').style.display='block'">取消</button>
-        <button class="btn-p" style="flex:1;margin-top:0" onclick="confirmComplete(${id})">状态已完成并扣分</button>
-      </div>
-    </div>
-    ${canEdit?`<hr class="sep-line"><button class="btn-sec" style="width:100%;color:var(--red);border-color:rgba(255,69,58,.28);background:var(--red-bg)" onclick="deleteTask(${id})">删除任务</button>`:''}`;
-
-  document.getElementById('task-detail-overlay').classList.add('show');
-  if(task.status==='done'&&_existingUrls.length>1)loadUrlBreakdown(task);
+    ${canEdit?`<button class="td-delete-btn" onclick="deleteTask(${id})">删除任务</button>`:''}
+  `;
 }
 function closeTaskDetail(){document.getElementById('task-detail-overlay').classList.remove('show');}
+
+// ── 任务详情：可编辑字段统一保存入口
+async function applyTaskField(id,key,value){
+  const t=cachedTasks.find(t=>t.id===id);
+  if(!t)return;
+  const patch={[key]:value};
+  // 状态变更副作用
+  if(key==='status'){
+    if(value==='done'&&!t.completed_at)patch.completed_at=new Date().toISOString();
+    else if(value!=='done')patch.completed_at=null;
+  }
+  try{
+    await sbRpc('task_update',{p_id:id,p_fields:patch});
+    Object.assign(t,patch);
+    // 副作用：assignee 同步并通知
+    if(key==='assignee_id'){
+      const u=value?cachedUsers.find(u=>u.id===value):null;
+      t.assignee=u?{id:u.id,display_name:u.display_name,color:u.color}:null;
+      if(u)await sendNotif(u.id,'你有一个新任务','任务：'+t.name+(t.orderer?' / 下单人：'+t.orderer:''),id);
+    }
+    // 状态切到 done 时通知下单人
+    if(key==='status'&&value==='done'){
+      const orderer=cachedUsers.find(u=>u.display_name===t.orderer);
+      if(orderer)await sendNotif(orderer.id,'你的订单已完成','任务：'+t.name,id);
+    }
+    _renderTaskDetailView(t);
+    renderTasks();updatePipeCounts();refreshCharts();
+  }catch(e){
+    showToast('保存失败：'+(e?.message||'未知错误'),'var(--red)');
+  }
+}
+function switchTaskStatus(id,newStatus){
+  const t=cachedTasks.find(t=>t.id===id);
+  if(!t||t.status===newStatus)return;
+  if(newStatus==='done'){enterCompleteMode(id);return;}
+  applyTaskField(id,'status',newStatus);
+}
+function enterCompleteMode(id){
+  const task=cachedTasks.find(t=>t.id===id);
+  if(!task)return;
+  const isZP=task.task_kind==='成片';
+  const body=document.getElementById('task-detail-body');
+  body.innerHTML=`
+    <div class="td-section td-first">
+      <button type="button" class="td-complete-back" onclick="exitCompleteMode(${id})">← 返回详情</button>
+      <div class="td-title" style="margin-top:10px">${esc(task.name)}</div>
+      <div class="td-meta"><span>#${id}</span>${task.orderer?'<span>下单 '+esc(task.orderer)+'</span>':''}${task.quantity>1?'<span>×'+task.quantity+' 条</span>':''}</div>
+    </div>
+    <div class="td-section">
+      <div class="td-section-title">${isZP?'标记为已完成':'记录积分消耗 / 完成任务'}</div>
+      <div id="complete-form">
+        <div class="fg"><label class="fl">平台 *</label><select class="fs" id="cf-platform"><option value="">请选择</option><option value="jiemeng">即梦</option><option value="tapnow">tapnow</option><option value="cloud">云管家</option></select></div>
+        <div class="fg"><label class="fl">素材名称 *</label><input class="fi" type="text" id="cf-material" placeholder="输入素材名称"></div>
+        <div class="fg" id="cf-urls-wrapper"><label class="fl">素材链接 *</label><div id="cf-urls-container"></div></div>
+        <div class="fg"><label class="fl">积分消耗 *</label><input class="fi" type="number" id="cf-pts" placeholder="本次消耗积分" min="1" oninput="saveCfDraftCurrent()"></div>
+        <div class="fg"><label class="fl">AI 提示词 *</label><textarea class="fi" id="cf-ai-prompt" rows="3" placeholder="粘贴你这次使用的完整 prompt（至少 10 字）" style="min-height:76px;resize:vertical;font-size:12px;line-height:1.6" oninput="saveCfDraftCurrent()"></textarea></div>
+        <div class="fg">
+          <div style="display:flex;align-items:center;gap:8px;margin-bottom:5px">
+            <label class="fl" style="margin:0">遇到的问题/不足 *</label>
+            <span id="cf-edit-tags-btn" style="display:none;font-size:11px;color:var(--blue);cursor:pointer;font-weight:600" onclick="openTagEditor()">⚙ 编辑标签</span>
+          </div>
+          <div id="cf-quick-tags" style="display:flex;flex-wrap:wrap;gap:5px;margin-bottom:6px"></div>
+          <textarea class="fi" id="cf-problems" rows="3" placeholder="简要描述本次制作中遇到的问题（至少 2 字）" style="min-height:60px;resize:vertical;font-size:12px;line-height:1.6" oninput="saveCfDraftCurrent()"></textarea>
+        </div>
+        <div class="err-msg" id="cf-err"></div>
+        <div class="modal-row" style="margin-top:4px">
+          <button class="btn-sec" onclick="exitCompleteMode(${id})">取消</button>
+          <button class="btn-p" style="flex:1;margin-top:0" onclick="confirmComplete(${id})">${isZP?'标记为已完成':'状态已完成并扣分'}</button>
+        </div>
+      </div>
+    </div>
+  `;
+  // 复用 showCompleteForm 内的字段初始化逻辑（cf-urls / draft / 隐藏成片字段 / 标签）
+  showCompleteForm(id);
+}
+function exitCompleteMode(id){
+  const t=cachedTasks.find(t=>t.id===id);
+  if(t)_renderTaskDetailView(t);
+}
+// 失焦自动保存：备注 + 素材链接
+function _bindTaskDetailAutoSave(id){
+  const notes=document.getElementById('td-notes');
+  if(notes){
+    let last=notes.value;
+    notes.addEventListener('input',()=>{
+      if(notes.value!==last)_setSaveHint('td-notes-hint','dirty','未保存');
+    });
+    notes.addEventListener('blur',async()=>{
+      if(notes.value===last)return;
+      _setSaveHint('td-notes-hint','saving','保存中…');
+      try{
+        await sbRpc('task_update',{p_id:id,p_fields:{notes:notes.value.trim()||null}});
+        const t=cachedTasks.find(t=>t.id===id);
+        if(t)t.notes=notes.value.trim()||null;
+        last=notes.value;
+        _setSaveHint('td-notes-hint','saved','已保存');
+      }catch(e){_setSaveHint('td-notes-hint','dirty','保存失败');}
+    });
+  }
+  // URL 输入框失焦自动保存（保存所有非空 URL）
+  const urlInputs=document.querySelectorAll('[id^="td-url-"]');
+  urlInputs.forEach(inp=>{
+    let last=inp.value;
+    inp.addEventListener('input',()=>{
+      if(inp.value!==last)_setSaveHint('td-url-hint','dirty','未保存');
+    });
+    inp.addEventListener('blur',async()=>{
+      if(inp.value===last)return;
+      _setSaveHint('td-url-hint','saving','保存中…');
+      try{
+        const t=cachedTasks.find(t=>t.id===id);
+        const qty=taskQty(t);
+        const urls=Array.from({length:qty},(_,i)=>document.getElementById('td-url-'+i)?.value.trim()||'').filter(Boolean);
+        const taskUrl=urls.length?JSON.stringify(urls):null;
+        await sbRpc('task_update',{p_id:id,p_fields:{task_url:taskUrl}});
+        if(t)t.task_url=taskUrl;
+        last=inp.value;
+        _setSaveHint('td-url-hint','saved','已保存');
+        renderTasks();
+      }catch(e){_setSaveHint('td-url-hint','dirty','保存失败');}
+    });
+  });
+}
+function _setSaveHint(elId,state,text){
+  const el=document.getElementById(elId);
+  if(!el)return;
+  el.className='td-save-hint '+state;
+  el.textContent=text;
+  if(state==='saved'){
+    setTimeout(()=>{if(el&&el.textContent===text){el.textContent='';el.className='td-save-hint';}},2000);
+  }
+}
 function openUrlPicker(urls){
   const list=document.getElementById('url-picker-list');
   if(!list)return;
@@ -1588,8 +1769,10 @@ function showCompleteForm(taskId){
   const task=cachedTasks.find(t=>t.id===taskId);
   const qty=taskQty(task);
   const existing=parseTaskUrls(task?.task_url);
-  document.getElementById('complete-form').style.display='block';
-  document.getElementById('td-actions').style.display='none';
+  const cf=document.getElementById('complete-form');
+  if(cf)cf.style.display='block';
+  const tdAct=document.getElementById('td-actions');
+  if(tdAct)tdAct.style.display='none';
   const err=document.getElementById('cf-err');
   if(err)err.textContent='';
   const container=document.getElementById('cf-urls-container');
