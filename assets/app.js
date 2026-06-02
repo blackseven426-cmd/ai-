@@ -664,9 +664,9 @@ function computeRecentAssignLoad(days){
 function renderAssignLoadPanel(){
   const box=document.getElementById('assign-load-list');
   if(!box)return;
-  const rows=computeRecentAssignLoad(7);
+  const rows=computeRecentAssignLoad(7).filter(r=>r.total>0);
   if(!rows.length){
-    box.innerHTML='<div class="empty-state" style="padding:16px">当前团队暂无组员</div>';
+    box.innerHTML='<div class="empty-state" style="padding:16px">近7天暂无分配记录</div>';
     return;
   }
   const max=Math.max(1,...rows.map(r=>r.total));
@@ -1386,10 +1386,32 @@ function _buildTaskDetailHtml(task){
     const opts=cachedUsers.filter(u=>u.role==='member').map(u=>
       `<option value="${u.id}" ${asgn?.id===u.id?'selected':''}>${esc(u.display_name)}</option>`
     ).join('');
+    const _lCutoff=Date.now()-7*86400000;
+    const _lTid=getEffectiveTeamId();
+    const _lProd=task.product||null;
+    const _lMap=new Map(cachedUsers.filter(u=>u.role==='member'&&(_lTid==null||u.team_id===_lTid)).map(u=>[u.id,{user:u,total:0,diffs:{}}]));
+    for(const t of cachedTasks){
+      if(!t.assignee_id||!t.created_at)continue;
+      if(_lTid!=null&&t.team_id!=null&&t.team_id!==_lTid)continue;
+      if(new Date(t.created_at).getTime()<_lCutoff)continue;
+      const _lr=_lMap.get(t.assignee_id);
+      if(!_lr)continue;
+      _lr.total++;
+      if(_lProd&&t.product===_lProd&&t.difficulty)_lr.diffs[t.difficulty]=(_lr.diffs[t.difficulty]||0)+1;
+    }
+    const loadRows=[..._lMap.values()].filter(r=>r.total>0).sort((a,b)=>b.total-a.total);
+    const loadHtml=loadRows.map(r=>{
+      const diffEntries=Object.entries(r.diffs).sort((a,b)=>a[0].localeCompare(b[0]));
+      const diffHtml=diffEntries.length
+        ?diffEntries.map(([d,c])=>`<span class="alp-diff alp-diff-${d}">${esc((DL[d]||d).replace(/^t\d\s*/,''))}×${c}</span>`).join('')
+        :`<span style="color:var(--t3);font-size:10px">—</span>`;
+      return `<span class="td-load-item"><span class="alp-dot" style="background:${esc(r.user.color||'#7A8599')}"></span>${esc(r.user.display_name)}<span class="td-load-diffs">${diffHtml}</span></span>`;
+    }).join('');
     assignSection=`<div class="td-assignee-row">
       <select class="fs" id="td-assignee" onchange="applyTaskField(${id},'assignee_id',this.value?parseInt(this.value):null)"><option value="">未分配</option>${opts}</select>
       ${asgn?`<div class="av-sm" style="background:${asgn.color}">${esc(asgn.display_name[0])}</div>`:''}
-    </div>`;
+    </div>
+    ${loadRows.length?`<div class="td-load-bar">${loadHtml}</div>`:''}`;
   } else {
     assignSection=`<div class="td-assignee-row">
       ${asgn?`<div class="av-sm" style="background:${asgn.color}">${esc(asgn.display_name[0])}</div><span style="font-size:13px">${esc(asgn.display_name)}</span>`:'<span style="font-size:13px;color:var(--t3)">未分配</span>'}
