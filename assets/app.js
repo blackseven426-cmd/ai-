@@ -650,9 +650,9 @@ function computeRecentAssignLoad(days){
   const members=cachedUsers.filter(u=>u.role==='member'&&(tid==null||u.team_id===tid));
   const map=new Map(members.map(u=>[u.id,{user:u,total:0,products:{},difficulties:{}}]));
   for(const t of cachedTasks){
-    if(!t.assignee_id||!t.created_at)continue;
+    if(!t.assignee_id||!t.due_date)continue;
     if(tid!=null&&t.team_id!=null&&t.team_id!==tid)continue;
-    if(new Date(t.created_at).getTime()<cutoff)continue;
+    if(new Date(t.due_date).getTime()<cutoff)continue;
     const row=map.get(t.assignee_id);
     if(!row)continue;
     row.total++;
@@ -666,7 +666,7 @@ function renderAssignLoadPanel(){
   if(!box)return;
   const rows=computeRecentAssignLoad(7).filter(r=>r.total>0);
   if(!rows.length){
-    box.innerHTML='<div class="empty-state" style="padding:16px">近7天暂无分配记录</div>';
+    box.innerHTML='<div class="empty-state" style="padding:16px">近7天内无截止任务</div>';
     return;
   }
   const max=Math.max(1,...rows.map(r=>r.total));
@@ -1311,6 +1311,27 @@ async function applyBatchEdit(){
   prog.textContent=`✓ 已修改 ${done} 条${failTxt}`;
   prog.style.background=fail?'var(--orange)':'var(--green,#22D47A)';
   setTimeout(()=>{prog.style.display='none';prog.style.background='';},3000);
+}
+async function batchDeleteSelected(){
+  const ids=[..._batchTargetIds];
+  if(!ids.length){showToast('没有目标任务','#f59e0b');return;}
+  if(!confirm(`确定删除选中的 ${ids.length} 个任务？已产生的积分日志不会回滚。`))return;
+  closeBatchEditModal();
+  let done=0,fail=0;
+  const BATCH=5;
+  for(let i=0;i<ids.length;i+=BATCH){
+    const b=ids.slice(i,i+BATCH);
+    const results=await Promise.allSettled(b.map(id=>sbRpc('task_delete',{p_id:id})));
+    results.forEach((r,j)=>{
+      if(r.status==='fulfilled'){cachedTasks=cachedTasks.filter(t=>t.id!==b[j]);done++;}
+      else{fail++;console.error('batch delete',b[j],r.reason);}
+    });
+  }
+  opLog('批量删除任务','task','',`任务×${done}`,{ids,failed:fail});
+  _batchSelected.clear();
+  if(_batchMode)toggleBatchMode();
+  renderAll();
+  showToast(`已删除 ${done} 个任务${fail?'，失败 '+fail+' 条':''}`);
 }
 
 // ════════════════════════════════════════════════════════════════
@@ -2532,7 +2553,8 @@ async function syncAllStatCost(){
     while(ptr<jobs.length){
       const {task,videoId}=jobs[ptr++];
       try{
-        const r=await fetchVideoStatCost(videoId);
+        const fetcher=task.task_kind==='成片'?fetchVideoStatCostZP:fetchVideoStatCost;
+        const r=await fetcher(videoId);
         const a=taskAcc.get(task.id);
         a.cost+=r.statCost;a.pay+=r.payOrderAmount;a.hasData=true;
         const vid=r.vid;if(!a.byUrl[vid])a.byUrl[vid]={};
@@ -2953,7 +2975,6 @@ function applyUser(user){
     document.getElementById('admin-product-filter').style.display='inline-block';
     document.getElementById('admin-person-filter').style.display='inline-block';
     document.getElementById('batch-mode-btn').style.display='inline-flex';
-    document.getElementById('batch-edit-all-btn').style.display='inline-flex';
     document.getElementById('score-edit-btn').style.display='';
     document.getElementById('ab-api-btn').style.display='';
     document.getElementById('user-mgr-nav').style.display='';
