@@ -2751,7 +2751,7 @@ async function doLogout(){
 // ════════════════════════════════════════════════════════════════
 function openTeamMgr(){
   if(!isSuperAdmin())return;
-  switchTab('team',5);
+  switchTab('team',4);
 }
 function refreshTeamTab(){
   const nm=document.getElementById('tm-new-name');if(nm)nm.value='';
@@ -2815,7 +2815,7 @@ async function saveNewTeam(){
 const ROLE_CN={admin:'管理员',editor:'编导',member:'组员',viewer:'领导'};
 function openUserMgr(){
   if(currentUser?.role!=='admin')return;
-  switchTab('people',6);
+  switchTab('people',5);
 }
 function refreshPeopleTab(){
   if(currentUser?.role!=='admin')return;
