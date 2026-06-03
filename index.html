@@ -50,17 +50,15 @@
     <button onclick="switchTab('credits',2)"><span class="nav-num">03</span>积分管理</button>
     <button id="score-nav-btn" onclick="switchTab('ability',3)" style="display:none"><span class="nav-num">04</span>成效分析</button>
     <span class="nav-divider" id="nav-mgmt-label" style="display:none"></span>
-    <button id="team-mgr-nav" onclick="switchTab('team',5)" style="display:none">团队管理</button>
-    <button id="user-mgr-nav" onclick="switchTab('people',6)" style="display:none">人员管理</button>
-    <button id="oplog-nav-btn" onclick="switchTab('oplog',4)" style="display:none">操作日志</button>
+    <button id="team-mgr-nav" onclick="switchTab('team',4)" style="display:none">团队管理</button>
+    <button id="user-mgr-nav" onclick="switchTab('people',5)" style="display:none">人员管理</button>
+    <button id="oplog-nav-btn" onclick="switchTab('oplog',6)" style="display:none">操作日志</button>
   </div>
   <div class="hdr-right">
-    <details class="notif-panel" id="notif-panel" style="display:none">
-      <summary>
-        <span class="notif-title">通知</span>
-        <span class="notif-badge" id="notif-badge">0</span>
-      </summary>
-      <div class="notif-popup">
+    <div class="notif-panel" id="notif-panel" style="display:none" onclick="toggleNotifPanel(event)">
+      <span class="notif-title">通知</span>
+      <span class="notif-badge" id="notif-badge">0</span>
+      <div class="notif-popup" id="notif-popup">
         <div class="notif-tools" id="notif-tools">
           <button class="notif-read-all" onclick="markAllNotificationsRead(event)">一键已读</button>
         </div>
@@ -68,7 +66,7 @@
           <div class="empty-state" style="padding:16px 8px;font-size:12px">暂无通知</div>
         </div>
       </div>
-    </details>
+    </div>
     <div id="team-switcher" class="team-switch"></div>
     <div id="guest-state"><button class="btn-login" onclick="openLogin()">登录</button></div>
     <div class="user-pill" id="user-pill" onclick="doLogout()">
@@ -201,7 +199,7 @@
 
         <div class="overview-chart-grid overview-single-chart">
           <div class="ov-panel">
-            <div class="ov-panel-head"><h3>制作消耗明细</h3><span>与看板筛选一致</span></div>
+            <div class="ov-panel-head"><h3>制作消耗明细</h3><div class="chart-filter"><select onchange="setChartDateRange('memberCost',this.value)"><option value="all">全部</option><option value="today">今天</option><option value="7d">近7天</option><option value="30d">近30天</option><option value="specific">具体日期</option></select><input type="date" id="chart-memberCost-start" onchange="setSpecificChartDate('memberCost')" disabled><span class="date-sep off" id="chart-memberCost-sep">-</span><input type="date" id="chart-memberCost-end" onchange="setSpecificChartDate('memberCost')" disabled></div></div>
             <div id="member-cost-table" class="ov-member-cost"></div>
           </div>
         </div>
@@ -316,7 +314,6 @@
     </select>
     <button class="btn-new" id="new-task-btn" onclick="openNewTask()">+ 新建任务</button>
     <button id="batch-mode-btn" style="display:none;padding:8px 14px;border-radius:20px;border:1.5px solid var(--blue);background:var(--blue-bg);color:var(--blue);font-size:13px;font-weight:700;cursor:pointer;font-family:inherit;white-space:nowrap" onclick="toggleBatchMode()">☐ 多选</button>
-    <button id="batch-edit-all-btn" style="display:none;padding:8px 14px;border-radius:20px;border:none;background:var(--orange);color:#fff;font-size:13px;font-weight:700;cursor:pointer;font-family:inherit;white-space:nowrap;box-shadow:0 4px 12px rgba(0,0,0,.08)" onclick="openBatchEditModal('filtered')">✎ 批量改全部</button>
     <button id="csv-import-btn" style="display:none;padding:8px 18px;border-radius:20px;border:1.5px solid var(--green);background:transparent;color:var(--green);font-size:13px;font-weight:700;cursor:pointer;font-family:inherit;white-space:nowrap" onclick="openCsvImport('成片')">↑ 导入成片</button>
     <button id="csv-import-material-btn" style="display:none;padding:8px 18px;border-radius:20px;border:1.5px solid var(--blue);background:transparent;color:var(--blue);font-size:13px;font-weight:700;cursor:pointer;font-family:inherit;white-space:nowrap" onclick="openCsvImport('素材')">↑ 导入素材</button>
   </div>
@@ -642,6 +639,7 @@
     <div class="err-msg" id="be-err"></div>
     <div class="modal-row">
       <button class="btn-sec" onclick="closeBatchEditModal()">取消</button>
+      <button class="btn-sec" style="color:var(--red);border-color:rgba(255,69,58,.35)" onclick="batchDeleteSelected()">删除选中任务</button>
       <button class="btn-p" id="be-confirm" style="flex:1;margin-top:0" onclick="applyBatchEdit()">确认修改</button>
     </div>
   </div>
@@ -761,11 +759,11 @@
     <div class="fg"><label class="fl">任务名称 *</label><input class="fi" type="text" id="nt-name" placeholder="输入素材 / 任务名称"></div>
     <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px">
       <div class="fg"><label class="fl">所属项目</label><select class="fs" id="nt-product"><option value="">请选择</option></select></div>
-      <div class="fg"><label class="fl">素材类型</label>
+      <div class="fg" id="nt-mtype-wrap"><label class="fl">素材类型</label>
         <select class="fs" id="nt-mtype"><option value="">请选择</option><option>口播</option><option>AI开头</option><option>AI成片</option><option>AI产拍</option><option>AI片段1比1</option><option>TVC成片</option><option>TVC种草镜头</option><option>图片</option><option>短剧</option><option>其他</option></select>
       </div>
       <div class="fg"><label class="fl">任务分类 *</label>
-        <select class="fs" id="nt-kind"><option value="">请选择</option><option>成片</option><option>素材</option></select>
+        <select class="fs" id="nt-kind" onchange="document.getElementById('nt-mtype-wrap').style.display=this.value==='成片'?'none':'';if(this.value==='成片')document.getElementById('nt-mtype').value=''"><option value="">请选择</option><option>成片</option><option>素材</option></select>
       </div>
     </div>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
