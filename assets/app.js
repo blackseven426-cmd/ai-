@@ -1791,10 +1791,12 @@ function _buildTaskDetailHtml(task){
   </div>`:'';
 
   // 重组 URL section：标题行内嵌"条数"控制 + 保存提示，输入框失焦自动保存（在 _bindTaskDetailAutoSave 里绑定）
-  const urlControlHtml=canEdit?`<div style="display:inline-flex;align-items:center;gap:6px;margin-left:8px">
+  const urlControlHtml=canEdit?`<div style="display:inline-flex;align-items:center;gap:6px;margin-left:8px;flex-wrap:wrap">
     <span style="font-size:11px;color:var(--t3)">条数</span>
     <input class="fi" type="number" id="td-qty" min="1" max="20" value="${_qty}" style="width:50px;font-size:11px;text-align:center;padding:3px 6px">
     <button onclick="saveTaskQty(${id})" style="padding:3px 8px;border-radius:6px;border:none;background:var(--bg4);color:var(--t1);font-size:11px;font-weight:600;cursor:pointer;font-family:inherit">更新</button>
+    ${task.task_kind==='成片'?`<input type="file" id="td-url-csv-${id}" accept=".csv" style="display:none" onchange="importTaskUrlsFromCsv(${id})">
+    <button onclick="document.getElementById('td-url-csv-${id}').click()" style="padding:3px 10px;border-radius:6px;border:1px solid var(--blue);background:var(--blue-bg);color:var(--blue);font-size:11px;font-weight:600;cursor:pointer;font-family:inherit" title="从抖店成片导出 CSV 批量导入链接（GBK 编码，含「视频链接」列）">📤 表格导入</button>`:''}
   </div>`:'';
   const urlSectionHtml=task.status==='done'?`<div class="td-section">
     <div class="td-section-title">素材链接${urlControlHtml}<span class="td-save-hint" id="td-url-hint"></span></div>
@@ -2242,9 +2244,14 @@ async function confirmComplete(id){
   const isZP=task.task_kind==='成片';
   const qty=taskQty(task);
   const urls=Array.from({length:qty},(_,i)=>document.getElementById('cf-url-'+i)?.value.trim()||'');
-  const emptyIdx=urls.findIndex(u=>!u);
-  if(emptyIdx>=0){if(err)err.textContent=`请填写链接 ${emptyIdx+1}`;return;}
-  const taskUrl=JSON.stringify(urls);
+  // 成片：链接选填（编辑后通常隔天才能补上链接，所以完成时允许任意空）
+  // 素材：链接保持必填
+  if(!isZP){
+    const emptyIdx=urls.findIndex(u=>!u);
+    if(emptyIdx>=0){if(err)err.textContent=`请填写链接 ${emptyIdx+1}`;return;}
+  }
+  const filledUrls=urls.filter(Boolean);
+  const taskUrl=filledUrls.length?JSON.stringify(filledUrls):null;
   const completedAt=new Date();
   const completedDate=dateKey(completedAt);
   if(isZP){
@@ -2455,6 +2462,44 @@ async function saveTaskUrl(id){
   const msg=document.getElementById('td-url-msg');
   if(msg){msg.textContent='已保存';setTimeout(()=>{if(msg)msg.textContent='';},2000);}
   renderTasks();
+}
+async function importTaskUrlsFromCsv(id){
+  const fileInput=document.getElementById('td-url-csv-'+id);
+  const file=fileInput?.files?.[0];
+  if(!file)return;
+  const t=cachedTasks.find(t=>t.id===id);
+  if(!t){fileInput.value='';return;}
+  const qty=taskQty(t);
+  try{
+    const text=new TextDecoder('gbk').decode(await file.arrayBuffer());
+    const lines=text.split(/\r?\n/).filter(l=>l.trim());
+    if(lines.length<2)throw new Error('文件为空');
+    const headers=_parseCsvLine(lines[0]);
+    const urlCol=headers.indexOf('视频链接');
+    if(urlCol<0)throw new Error('未找到「视频链接」列，请确认是抖店成片导出 CSV');
+    const urls=[];
+    for(let i=1;i<lines.length;i++){
+      const f=_parseCsvLine(lines[i]);
+      const u=f[urlCol]?.trim();
+      if(u)urls.push(u);
+    }
+    if(!urls.length)throw new Error('表格里没找到有效链接');
+    const overflow=urls.length>qty;
+    const useUrls=urls.slice(0,qty);
+    for(let i=0;i<qty;i++){
+      const inp=document.getElementById('td-url-'+i);
+      if(inp)inp.value=useUrls[i]||'';
+    }
+    await saveTaskUrl(id);
+    let msg=`已导入 ${useUrls.length} 条`;
+    if(overflow)msg+=`（表格共 ${urls.length} 条，超出 ${urls.length-qty} 条已丢弃）`;
+    else if(useUrls.length<qty)msg+=`（任务有 ${qty} 个槽，剩 ${qty-useUrls.length} 个留空）`;
+    showToast(msg);
+  }catch(e){
+    showToast('导入失败：'+(e?.message||e),'#EF4444');
+  }finally{
+    fileInput.value='';
+  }
 }
 async function saveTaskQty(id){
   const qty=Math.max(1,parseInt(document.getElementById('td-qty')?.value)||1);
