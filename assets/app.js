@@ -725,40 +725,70 @@ function isAutoAssignTeam(){
 function autoAssignCandidates(){
   return cachedUsers.filter(u=>u.role==='member'&&u.team_id===AUTO_ASSIGN_TEAM_ID);
 }
-// 给定 product 和 days，返回每个候选人的 {productCount, materialScore}
-// extraCounts: 临时累加器，模拟"边分边算"，使一批分配不全压同一个人
-function autoAssignStats(product,days,extraCounts){
+// 所有统计指标都按 task_kind 过滤：素材和成片的负载彼此独立
+// - currentLoad：当前手头同 kind 的未完成任务条数（status != 'done'）
+// - productCount：近 N 天该产品下同 kind 的已分配条数
+// - kindScore：近 N 天该产品下同 kind 的 done 评分总和（仅素材有意义，但成片也按同套规则统计）
+// extraCounts: Map<uid, {loadByKind:Map<kind,int>, productCountsByKind:Map<kind,Map<product,int>>}>
+function autoAssignStats(product,taskKind,days,extraCounts){
   const cands=autoAssignCandidates();
   const cutoff=Date.now()-days*86400000;
   const rules=getScoreRules();
-  const stats=new Map(cands.map(u=>[u.id,{productCount:0,materialScore:0}]));
-  if(!product)return {cands,stats};
+  const stats=new Map(cands.map(u=>[u.id,{currentLoad:0,productCount:0,materialScore:0}]));
   for(const t of cachedTasks){
     if(!t.assignee_id||!stats.has(t.assignee_id))continue;
-    if(t.product!==product)continue;
+    // 关键：所有统计只看同 task_kind 的任务
+    if(taskKind&&t.task_kind!==taskKind)continue;
+    const s=stats.get(t.assignee_id);
+    if(t.status!=='done')s.currentLoad+=taskQty(t);
+    if(!product||t.product!==product)continue;
     const dueTs=t.due_date?new Date(t.due_date).getTime():null;
     if(dueTs==null||dueTs<cutoff)continue;
-    const s=stats.get(t.assignee_id);
     s.productCount+=taskQty(t);
-    if(t.task_kind==='素材'&&t.status==='done')
+    if(t.status==='done')
       s.materialScore+=taskQty(t)*(rules[t.difficulty]??0);
   }
-  if(extraCounts)for(const [uid,c] of extraCounts){
-    if(stats.has(uid))stats.get(uid).productCount+=c;
+  if(extraCounts)for(const [uid,info] of extraCounts){
+    if(!stats.has(uid))continue;
+    const s=stats.get(uid);
+    s.currentLoad+=(info.loadByKind?.get(taskKind)||0);
+    if(product){
+      const pc=info.productCountsByKind?.get(taskKind);
+      if(pc)s.productCount+=(pc.get(product)||0);
+    }
   }
   return {cands,stats};
 }
-function pickAutoAssignee(product,days,extraCounts){
-  const {cands,stats}=autoAssignStats(product,days,extraCounts);
+function pickAutoAssignee(product,taskKind,days,extraCounts){
+  const {cands,stats}=autoAssignStats(product,taskKind,days,extraCounts);
   if(!cands.length)return {userId:null,reason:'当前团队无可分配成员',stats:null};
+  if(!taskKind)return {userId:null,reason:'未填写任务分类，跳过',stats:null};
   if(!product)return {userId:null,reason:'未填写产品，跳过',stats:null};
   const ranked=cands.slice().sort((a,b)=>{
     const sa=stats.get(a.id),sb=stats.get(b.id);
+    // 1) 该 kind 下当前手头未完成最少 → 别压一个人
+    if(sa.currentLoad!==sb.currentLoad)return sa.currentLoad-sb.currentLoad;
+    // 2) 该 kind 下近 N 天该产品分配条数最少 → 照顾产品维度的均衡
     if(sa.productCount!==sb.productCount)return sa.productCount-sb.productCount;
+    // 3) 该 kind 下该产品的 done 评分最少
     if(sa.materialScore!==sb.materialScore)return sa.materialScore-sb.materialScore;
     return a.id-b.id;
   });
   return {userId:ranked[0].id,reason:'',stats};
+}
+// 把一条已分配的任务累加到 extra 里（按 task_kind 嵌套）
+function _autoAssignAccumulate(extra,uid,task){
+  if(!uid)return;
+  if(!extra.has(uid))extra.set(uid,{loadByKind:new Map(),productCountsByKind:new Map()});
+  const info=extra.get(uid);
+  const qty=taskQty(task);
+  const kind=task.task_kind||'';
+  info.loadByKind.set(kind,(info.loadByKind.get(kind)||0)+qty);
+  if(task.product){
+    if(!info.productCountsByKind.has(kind))info.productCountsByKind.set(kind,new Map());
+    const pc=info.productCountsByKind.get(kind);
+    pc.set(task.product,(pc.get(task.product)||0)+qty);
+  }
 }
 // 看板批量预览：当前过滤范围内 pending + 未分配的任务
 function planAutoAssign(days){
@@ -771,8 +801,8 @@ function planAutoAssign(days){
   });
   const extra=new Map();
   return pool.map(t=>{
-    const r=pickAutoAssignee(t.product,d,extra);
-    if(r.userId)extra.set(r.userId,(extra.get(r.userId)||0)+taskQty(t));
+    const r=pickAutoAssignee(t.product,t.task_kind,d,extra);
+    _autoAssignAccumulate(extra,r.userId,t);
     return {task:t,candidateId:r.userId,reason:r.reason,stats:r.stats};
   });
 }
@@ -800,13 +830,13 @@ function autoAssignSetUser(idx,uidStr){
   const extra=new Map();
   for(let i=0;i<=idx;i++){
     const row=_autoAssignPlan[i];
-    if(row.candidateId)extra.set(row.candidateId,(extra.get(row.candidateId)||0)+taskQty(row.task));
+    _autoAssignAccumulate(extra,row.candidateId,row.task);
   }
   for(let i=idx+1;i<_autoAssignPlan.length;i++){
     const row=_autoAssignPlan[i];
-    const r=pickAutoAssignee(row.task.product,_autoAssignDays,extra);
+    const r=pickAutoAssignee(row.task.product,row.task.task_kind,_autoAssignDays,extra);
     row.candidateId=r.userId;row.reason=r.reason;row.stats=r.stats;
-    if(r.userId)extra.set(r.userId,(extra.get(r.userId)||0)+taskQty(row.task));
+    _autoAssignAccumulate(extra,r.userId,row.task);
   }
   renderAutoAssignPanel();
 }
@@ -831,7 +861,7 @@ function renderAutoAssignPanel(){
   tbody.innerHTML=_autoAssignPlan.map((p,idx)=>{
     const t=p.task;
     const stat=p.candidateId&&p.stats?p.stats.get(p.candidateId):null;
-    const statText=stat?`本期 ${stat.productCount} 条 · 素材分 ${stat.materialScore.toFixed(1)}`:'';
+    const statText=stat?`手头 ${stat.currentLoad} · 本期 ${stat.productCount} 条 · 评分 ${stat.materialScore.toFixed(1)}`:'';
     return `<tr>
       <td><div style="font-weight:600;font-size:12.5px">${esc(t.name)}</div>
         <div style="font-size:11px;color:var(--t3);margin-top:2px">
@@ -882,7 +912,9 @@ function refreshAutoAssignVisibility(){
 function autoFillNewTaskAssignee(){
   const prod=document.getElementById('nt-product')?.value||'';
   if(!prod){showToast('请先选择产品账号','#F5A623');return;}
-  const r=pickAutoAssignee(prod,AUTO_ASSIGN_DEFAULT_DAYS,null);
+  const kind=document.getElementById('nt-kind')?.value||'';
+  if(!kind){showToast('请先选择任务分类','#F5A623');return;}
+  const r=pickAutoAssignee(prod,kind,AUTO_ASSIGN_DEFAULT_DAYS,null);
   if(!r.userId){showToast(r.reason||'无可推荐人选','#F5A623');return;}
   const sel=document.getElementById('nt-assignee');
   if(sel){sel.value=String(r.userId);}
