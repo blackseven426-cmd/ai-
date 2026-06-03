@@ -53,6 +53,9 @@ const DL={t0:'t0 困难',t1:'t1 高级',t2:'t2 中级',t3:'t3 初级'};
 const DC={t0:'bd-t0',t1:'bd-t1',t2:'bd-t2',t3:'bd-t3'};
 const HEALTH_KEY='wb-health-thresholds';
 const DEFAULT_HEALTH={high:1.5,mid:1};
+const TASKS_PER_PAGE=48;
+const AUTO_ASSIGN_TEAM_ID=1;
+const AUTO_ASSIGN_DEFAULT_DAYS=7;
 
 
 // ════════════════════════════════════════════════════════════════
@@ -93,6 +96,9 @@ let logDateFilter='all';
 let logDateStart='';
 let logDateEnd='';
 let searchQuery='';
+let taskPage=0;
+let _autoAssignDays=AUTO_ASSIGN_DEFAULT_DAYS;
+let _autoAssignPlan=[];   // [{task, candidateId, skipped, reason, stats}]
 let chartDateFilters={
   status:{range:'all',start:'',end:''},
   members:{range:'all',start:'',end:''},
@@ -432,16 +438,19 @@ function sv(id,val){const el=document.getElementById(id);if(el){el.dataset.count
 let editorMyOrders=false;
 function toggleMyOrders(){
   editorMyOrders=!editorMyOrders;
+  taskPage=0;
   const btn=document.getElementById('my-orders-btn');
   if(btn)btn.classList.toggle('on',editorMyOrders);
   renderTasks();updatePipeCounts();
 }
 function setAdminPersonFilter(val){
   adminPersonFilter=val;
+  taskPage=0;
   renderTasks();updatePipeCounts();
 }
 function setAdminKindFilter(val){
   adminKindFilter=val;
+  taskPage=0;
   document.querySelectorAll('.kind-filter-chips .chip').forEach(b=>{
     b.classList.toggle('on',(b.dataset.kind||'')===(val||''));
   });
@@ -456,6 +465,7 @@ function editorScope(list){
 let adminProductFilter='';
 function setAdminProductFilter(val){
   adminProductFilter=val;
+  taskPage=0;
   renderTasks();updatePipeCounts();
 }
 function populateAdminProductFilter(){
@@ -707,6 +717,211 @@ function renderAssignLoadPanel(){
   }).join('');
 }
 
+// ── 自动分配（仅 team_id=AUTO_ASSIGN_TEAM_ID 试行） ────────────────────
+function isAutoAssignTeam(){
+  // 只要当前视图过滤的是 team 1 就启用（超管查看 team 1 时也能用）
+  return getEffectiveTeamId()===AUTO_ASSIGN_TEAM_ID;
+}
+function autoAssignCandidates(){
+  return cachedUsers.filter(u=>u.role==='member'&&u.team_id===AUTO_ASSIGN_TEAM_ID);
+}
+// 所有统计指标都按 task_kind 过滤：素材和成片的负载彼此独立
+// - currentLoad：当前手头同 kind 的未完成任务条数（status != 'done'）
+// - productCount：近 N 天该产品下同 kind 的已分配条数
+// - kindScore：近 N 天该产品下同 kind 的 done 评分总和（仅素材有意义，但成片也按同套规则统计）
+// extraCounts: Map<uid, {loadByKind:Map<kind,int>, productCountsByKind:Map<kind,Map<product,int>>}>
+function autoAssignStats(product,taskKind,days,extraCounts){
+  const cands=autoAssignCandidates();
+  const cutoff=Date.now()-days*86400000;
+  const rules=getScoreRules();
+  const stats=new Map(cands.map(u=>[u.id,{currentLoad:0,productCount:0,materialScore:0}]));
+  for(const t of cachedTasks){
+    if(!t.assignee_id||!stats.has(t.assignee_id))continue;
+    // 关键：所有统计只看同 task_kind 的任务
+    if(taskKind&&t.task_kind!==taskKind)continue;
+    const s=stats.get(t.assignee_id);
+    if(t.status!=='done')s.currentLoad+=taskQty(t);
+    if(!product||t.product!==product)continue;
+    const dueTs=t.due_date?new Date(t.due_date).getTime():null;
+    if(dueTs==null||dueTs<cutoff)continue;
+    s.productCount+=taskQty(t);
+    if(t.status==='done')
+      s.materialScore+=taskQty(t)*(rules[t.difficulty]??0);
+  }
+  if(extraCounts)for(const [uid,info] of extraCounts){
+    if(!stats.has(uid))continue;
+    const s=stats.get(uid);
+    s.currentLoad+=(info.loadByKind?.get(taskKind)||0);
+    if(product){
+      const pc=info.productCountsByKind?.get(taskKind);
+      if(pc)s.productCount+=(pc.get(product)||0);
+    }
+  }
+  return {cands,stats};
+}
+function pickAutoAssignee(product,taskKind,days,extraCounts){
+  const {cands,stats}=autoAssignStats(product,taskKind,days,extraCounts);
+  if(!cands.length)return {userId:null,reason:'当前团队无可分配成员',stats:null};
+  if(!taskKind)return {userId:null,reason:'未填写任务分类，跳过',stats:null};
+  if(!product)return {userId:null,reason:'未填写产品，跳过',stats:null};
+  const ranked=cands.slice().sort((a,b)=>{
+    const sa=stats.get(a.id),sb=stats.get(b.id);
+    // 1) 该 kind 下当前手头未完成最少 → 别压一个人
+    if(sa.currentLoad!==sb.currentLoad)return sa.currentLoad-sb.currentLoad;
+    // 2) 该 kind 下近 N 天该产品分配条数最少 → 照顾产品维度的均衡
+    if(sa.productCount!==sb.productCount)return sa.productCount-sb.productCount;
+    // 3) 该 kind 下该产品的 done 评分最少
+    if(sa.materialScore!==sb.materialScore)return sa.materialScore-sb.materialScore;
+    return a.id-b.id;
+  });
+  return {userId:ranked[0].id,reason:'',stats};
+}
+// 把一条已分配的任务累加到 extra 里（按 task_kind 嵌套）
+function _autoAssignAccumulate(extra,uid,task){
+  if(!uid)return;
+  if(!extra.has(uid))extra.set(uid,{loadByKind:new Map(),productCountsByKind:new Map()});
+  const info=extra.get(uid);
+  const qty=taskQty(task);
+  const kind=task.task_kind||'';
+  info.loadByKind.set(kind,(info.loadByKind.get(kind)||0)+qty);
+  if(task.product){
+    if(!info.productCountsByKind.has(kind))info.productCountsByKind.set(kind,new Map());
+    const pc=info.productCountsByKind.get(kind);
+    pc.set(task.product,(pc.get(task.product)||0)+qty);
+  }
+}
+// 看板批量预览：当前过滤范围内 pending + 未分配的任务
+function planAutoAssign(days){
+  const d=days||_autoAssignDays;
+  let pool=filterTasksBase(cachedTasks).filter(t=>t.status==='pending'&&!t.assignee_id);
+  // 按截止日期升序（近的先分），无截止日期排最后
+  pool.sort((a,b)=>{
+    const ad=a.due_date||'9999-99-99',bd=b.due_date||'9999-99-99';
+    return ad.localeCompare(bd)||(new Date(a.created_at||0)-new Date(b.created_at||0));
+  });
+  const extra=new Map();
+  return pool.map(t=>{
+    const r=pickAutoAssignee(t.product,t.task_kind,d,extra);
+    _autoAssignAccumulate(extra,r.userId,t);
+    return {task:t,candidateId:r.userId,reason:r.reason,stats:r.stats};
+  });
+}
+function openAutoAssignPanel(){
+  if(!isAutoAssignTeam()){showToast('自动分配仅在指定团队启用','#F5A623');return;}
+  _autoAssignDays=AUTO_ASSIGN_DEFAULT_DAYS;
+  _autoAssignPlan=planAutoAssign(_autoAssignDays);
+  document.getElementById('auto-assign-overlay').classList.add('show');
+  renderAutoAssignPanel();
+}
+function closeAutoAssignPanel(){
+  document.getElementById('auto-assign-overlay').classList.remove('show');
+  _autoAssignPlan=[];
+}
+function setAutoAssignDays(d){
+  _autoAssignDays=d;
+  _autoAssignPlan=planAutoAssign(d);
+  renderAutoAssignPanel();
+}
+function autoAssignSetUser(idx,uidStr){
+  const p=_autoAssignPlan[idx];if(!p)return;
+  p.candidateId=uidStr?parseInt(uidStr):null;
+  p.reason=uidStr?'':'已取消';
+  // 重新计算后续行（受 extra 影响）
+  const extra=new Map();
+  for(let i=0;i<=idx;i++){
+    const row=_autoAssignPlan[i];
+    _autoAssignAccumulate(extra,row.candidateId,row.task);
+  }
+  for(let i=idx+1;i<_autoAssignPlan.length;i++){
+    const row=_autoAssignPlan[i];
+    const r=pickAutoAssignee(row.task.product,row.task.task_kind,_autoAssignDays,extra);
+    row.candidateId=r.userId;row.reason=r.reason;row.stats=r.stats;
+    _autoAssignAccumulate(extra,r.userId,row.task);
+  }
+  renderAutoAssignPanel();
+}
+function renderAutoAssignPanel(){
+  const days=_autoAssignDays;
+  const cands=autoAssignCandidates();
+  const userOpts=cands.map(u=>`<option value="${u.id}">${esc(u.display_name)}</option>`).join('');
+  document.querySelectorAll('#auto-assign-overlay .aa-chip').forEach(b=>{
+    b.classList.toggle('on',Number(b.dataset.d)===days);
+  });
+  const tbody=document.getElementById('auto-assign-tbody');
+  if(!_autoAssignPlan.length){
+    tbody.innerHTML='<tr><td colspan="5" style="padding:24px;text-align:center;color:var(--t3)">当前筛选范围内无未分配任务</td></tr>';
+    document.getElementById('aa-summary').textContent='共 0 个任务';
+    document.getElementById('aa-apply-btn').disabled=true;
+    return;
+  }
+  const assignCount=_autoAssignPlan.filter(p=>p.candidateId).length;
+  const skipCount=_autoAssignPlan.length-assignCount;
+  document.getElementById('aa-summary').textContent=`共 ${_autoAssignPlan.length} 个任务 · 将分配 ${assignCount} · 跳过 ${skipCount}`;
+  document.getElementById('aa-apply-btn').disabled=assignCount===0;
+  tbody.innerHTML=_autoAssignPlan.map((p,idx)=>{
+    const t=p.task;
+    const stat=p.candidateId&&p.stats?p.stats.get(p.candidateId):null;
+    const statText=stat?`手头 ${stat.currentLoad} · 本期 ${stat.productCount} 条 · 评分 ${stat.materialScore.toFixed(1)}`:'';
+    return `<tr>
+      <td><div style="font-weight:600;font-size:12.5px">${esc(t.name)}</div>
+        <div style="font-size:11px;color:var(--t3);margin-top:2px">
+          ${t.task_kind?`<span class="aa-kind aa-kind-${t.task_kind==='成片'?'film':'mat'}">${esc(t.task_kind)}</span> `:''}
+          ${t.difficulty?esc(DL[t.difficulty]||t.difficulty)+' · ':''}
+          ×${taskQty(t)}${t.due_date?' · 截止 '+fmtShortDate(t.due_date):''}
+        </div></td>
+      <td style="font-size:12px;color:var(--t2)">${esc(t.product||'—')}</td>
+      <td>
+        <select class="fs aa-sel" onchange="autoAssignSetUser(${idx},this.value)" style="min-width:120px">
+          <option value="">${p.reason?esc(p.reason):'不分配'}</option>
+          ${userOpts.replace(`value="${p.candidateId}"`,`value="${p.candidateId}" selected`)}
+        </select>
+      </td>
+      <td style="font-size:11px;color:var(--t3)">${statText}</td>
+      <td><button class="aa-skip" onclick="autoAssignSetUser(${idx},'')">取消</button></td>
+    </tr>`;
+  }).join('');
+}
+async function applyAutoAssign(){
+  const btn=document.getElementById('aa-apply-btn');
+  if(btn)btn.disabled=true;
+  const items=_autoAssignPlan.filter(p=>p.candidateId);
+  let okCount=0;
+  for(const p of items){
+    try{
+      await sbRpc('task_update',{p_id:p.task.id,p_fields:{assignee_id:p.candidateId}});
+      const u=cachedUsers.find(u=>u.id===p.candidateId);
+      p.task.assignee_id=p.candidateId;
+      p.task.assignee=u?{id:u.id,display_name:u.display_name,color:u.color}:null;
+      await sendNotif(p.candidateId,'你有一个新任务','任务：'+p.task.name+(p.task.due_date?' / 截止：'+p.task.due_date:''),p.task.id);
+      opLog('自动分配','task',String(p.task.id),p.task.name,{assignee:u?.display_name||''});
+      okCount++;
+    }catch(e){console.warn('auto-assign failed for',p.task.id,e);}
+  }
+  closeAutoAssignPanel();
+  showToast(`已自动分配 ${okCount} 个任务`);
+  renderTasks();updatePipeCounts();refreshCharts();
+}
+function refreshAutoAssignVisibility(){
+  const show=isAutoAssignTeam();
+  const btn=document.getElementById('auto-assign-btn');
+  if(btn)btn.style.display=show?'':'none';
+  const ntBtn=document.getElementById('nt-auto-btn');
+  if(ntBtn)ntBtn.style.display=show?'':'none';
+}
+// 新建任务表单：按当前产品+难度推荐一个人填入下拉框
+function autoFillNewTaskAssignee(){
+  const prod=document.getElementById('nt-product')?.value||'';
+  if(!prod){showToast('请先选择产品账号','#F5A623');return;}
+  const kind=document.getElementById('nt-kind')?.value||'';
+  if(!kind){showToast('请先选择任务分类','#F5A623');return;}
+  const r=pickAutoAssignee(prod,kind,AUTO_ASSIGN_DEFAULT_DAYS,null);
+  if(!r.userId){showToast(r.reason||'无可推荐人选','#F5A623');return;}
+  const sel=document.getElementById('nt-assignee');
+  if(sel){sel.value=String(r.userId);}
+  const u=cachedUsers.find(u=>u.id===r.userId);
+  if(u)showToast('已推荐：'+u.display_name);
+}
+
 // ════════════════════════════════════════════════════════════════
 // §8  ACTIVITY FEED  —  动态流
 // ════════════════════════════════════════════════════════════════
@@ -826,12 +1041,14 @@ function updatePipeActive(){
 }
 function setStatus(s){
   taskFilter=taskFilter===s?'all':s;
+  taskPage=0;
   updatePipeActive();
   renderTasks();
   updatePipeCounts();
 }
 function overviewGoTasks(status='all'){
   taskFilter=status;
+  taskPage=0;
   switchTab('tasks',1);
   setMobileTab(1);
   updatePipeActive();
@@ -841,6 +1058,7 @@ function overviewGoTasks(status='all'){
 }
 function setDateRange(r,btn){
   dateFilter=r;
+  taskPage=0;
   if(r!=='specific'){dateStart='';dateEnd='';}
   document.querySelectorAll('#tab-tasks .date-filter .chip').forEach(b=>b.classList.toggle('on',b.dataset.r===r));
   const s=document.getElementById('task-date-start');
@@ -860,6 +1078,7 @@ function setSpecificDate(){
   dateStart=s?.value||'';
   dateEnd=e?.value||'';
   dateFilter=(dateStart||dateEnd)?'specific':'all';
+  taskPage=0;
   document.querySelectorAll('#tab-tasks .date-filter .chip').forEach(b=>b.classList.toggle('on',b.dataset.r===dateFilter));
   renderTasks();
   updatePipeCounts();
@@ -867,6 +1086,7 @@ function setSpecificDate(){
 }
 function filterTasks(){
   searchQuery=document.querySelector('.t-search').value.toLowerCase();
+  taskPage=0;
   renderTasks();
   updatePipeCounts();
 }
@@ -1092,7 +1312,7 @@ function renderTaskRow(t,i){
   </div>`;
 }
 let taskSort='latest';
-function setTaskSort(v){taskSort=v;renderTasks();}
+function setTaskSort(v){taskSort=v;taskPage=0;renderTasks();}
 function applyTaskSort(items){
   const cost=t=>{const r=t.stat_cost!=null?getTaskStatForRange(t):null;return r?r.cost:0;};
   const pay=t=>{const r=t.stat_cost!=null?getTaskStatForRange(t):null;return r?r.pay:0;};
@@ -1109,29 +1329,59 @@ function applyTaskSort(items){
   }[taskSort];
   return cmp?[...items].sort(cmp):items;
 }
+function renderTaskPager(page,totalPages,totalTasks){
+  const el=document.getElementById('task-pager');
+  if(!el)return;
+  if(totalPages<=1){el.style.display='none';return;}
+  el.style.display='flex';
+  el.innerHTML=`<button class="pager-btn" onclick="goTaskPage(${page-1})" ${page===0?'disabled':''}>‹ 上一页</button>
+    <span class="pager-info">第 ${page+1} / ${totalPages} 页 · 共 ${totalTasks} 个任务</span>
+    <button class="pager-btn" onclick="goTaskPage(${page+1})" ${page>=totalPages-1?'disabled':''}>下一页 ›</button>`;
+}
+function goTaskPage(page){
+  taskPage=page;
+  renderTasks();
+  document.getElementById('tab-tasks')?.scrollIntoView({block:'start'});
+}
 function renderTasks(){
   let list=applyBoardFilters(filterTasksBase(cachedTasks));
   if(taskFilter!=='all')list=list.filter(t=>taskMatchesBoardStatus(t,taskFilter));
   const el=document.getElementById('task-list');
-  if(!list.length){updateKanbanCostBar([]);el.innerHTML='<div class="empty-state">暂无任务</div>';return;}
-  const groups=[
+  if(!list.length){updateKanbanCostBar([]);el.innerHTML='<div class="empty-state">暂无任务</div>';renderTaskPager(0,0,0);return;}
+  const groupDefs=[
     ['unassigned','待分配'],
     ['readyto','待制作'],
     ['inprogress','制作中'],
     ['done','已完成'],
   ].filter(([status])=>taskFilter==='all'||taskFilter===status||(taskFilter==='pending'&&(status==='unassigned'||status==='readyto')));
-  let rowIndex=0;
-  el.innerHTML=groups.map(([status,label])=>{
-    const items=applyTaskSort(sortTasksForBoard(list.filter(t=>taskMatchesBoardStatus(t,status))));
-    if(!items.length)return '';
-    const count=items.reduce((s,t)=>s+taskQty(t),0);
-    const cardsHtml=items.map(t=>renderTaskRow(t,rowIndex++)).join('');
-    return `<div class="task-group">
-      <div class="task-group-head"><span>${label}</span><span class="task-group-count">${count} 单 / ${items.length} 个任务</span></div>
-      <div class="asset-grid task-grid">${cardsHtml}</div>
-    </div>`;
-  }).join('');
+  const orderedGroups=groupDefs.map(([status,label])=>({
+    status,label,
+    items:applyTaskSort(sortTasksForBoard(list.filter(t=>taskMatchesBoardStatus(t,status))))
+  })).filter(g=>g.items.length);
+  const totalTasks=list.length;
+  const totalPages=Math.ceil(totalTasks/TASKS_PER_PAGE);
+  taskPage=Math.min(taskPage,Math.max(0,totalPages-1));
+  const pageStart=taskPage*TASKS_PER_PAGE;
+  const pageEnd=pageStart+TASKS_PER_PAGE;
+  let rowIndex=0,globalIdx=0,html='';
+  for(const {label,items} of orderedGroups){
+    const groupEnd=globalIdx+items.length;
+    const sliceStart=Math.max(0,pageStart-globalIdx);
+    const sliceEnd=Math.min(items.length,pageEnd-globalIdx);
+    if(sliceStart<sliceEnd){
+      const pageItems=items.slice(sliceStart,sliceEnd);
+      const totalCount=items.reduce((s,t)=>s+taskQty(t),0);
+      html+=`<div class="task-group">
+        <div class="task-group-head"><span>${label}</span><span class="task-group-count">${totalCount} 单 / ${items.length} 个任务</span></div>
+        <div class="asset-grid task-grid">${pageItems.map(t=>renderTaskRow(t,rowIndex++)).join('')}</div>
+      </div>`;
+    }
+    globalIdx+=items.length;
+  }
+  el.innerHTML=html;
   updateKanbanCostBar(list);
+  renderTaskPager(taskPage,totalPages,totalTasks);
+  refreshAutoAssignVisibility();
 }
 let _kanbanCostTasks=[];
 function updateKanbanCostBar(list){
@@ -1541,10 +1791,12 @@ function _buildTaskDetailHtml(task){
   </div>`:'';
 
   // 重组 URL section：标题行内嵌"条数"控制 + 保存提示，输入框失焦自动保存（在 _bindTaskDetailAutoSave 里绑定）
-  const urlControlHtml=canEdit?`<div style="display:inline-flex;align-items:center;gap:6px;margin-left:8px">
+  const urlControlHtml=canEdit?`<div style="display:inline-flex;align-items:center;gap:6px;margin-left:8px;flex-wrap:wrap">
     <span style="font-size:11px;color:var(--t3)">条数</span>
     <input class="fi" type="number" id="td-qty" min="1" max="20" value="${_qty}" style="width:50px;font-size:11px;text-align:center;padding:3px 6px">
     <button onclick="saveTaskQty(${id})" style="padding:3px 8px;border-radius:6px;border:none;background:var(--bg4);color:var(--t1);font-size:11px;font-weight:600;cursor:pointer;font-family:inherit">更新</button>
+    ${task.task_kind==='成片'?`<input type="file" id="td-url-csv-${id}" accept=".csv" style="display:none" onchange="importTaskUrlsFromCsv(${id})">
+    <button onclick="document.getElementById('td-url-csv-${id}').click()" style="padding:3px 10px;border-radius:6px;border:1px solid var(--blue);background:var(--blue-bg);color:var(--blue);font-size:11px;font-weight:600;cursor:pointer;font-family:inherit" title="从抖店成片导出 CSV 批量导入链接（GBK 编码，含「视频链接」列）">📤 表格导入</button>`:''}
   </div>`:'';
   const urlSectionHtml=task.status==='done'?`<div class="td-section">
     <div class="td-section-title">素材链接${urlControlHtml}<span class="td-save-hint" id="td-url-hint"></span></div>
@@ -1992,9 +2244,14 @@ async function confirmComplete(id){
   const isZP=task.task_kind==='成片';
   const qty=taskQty(task);
   const urls=Array.from({length:qty},(_,i)=>document.getElementById('cf-url-'+i)?.value.trim()||'');
-  const emptyIdx=urls.findIndex(u=>!u);
-  if(emptyIdx>=0){if(err)err.textContent=`请填写链接 ${emptyIdx+1}`;return;}
-  const taskUrl=JSON.stringify(urls);
+  // 成片：链接选填（编辑后通常隔天才能补上链接，所以完成时允许任意空）
+  // 素材：链接保持必填
+  if(!isZP){
+    const emptyIdx=urls.findIndex(u=>!u);
+    if(emptyIdx>=0){if(err)err.textContent=`请填写链接 ${emptyIdx+1}`;return;}
+  }
+  const filledUrls=urls.filter(Boolean);
+  const taskUrl=filledUrls.length?JSON.stringify(filledUrls):null;
   const completedAt=new Date();
   const completedDate=dateKey(completedAt);
   if(isZP){
@@ -2115,6 +2372,7 @@ function openNewTask(){
   document.getElementById('nt-mtype').value='';
   document.getElementById('nt-mtype-wrap').style.display='';
   document.getElementById('new-task-overlay').classList.add('show');
+  refreshAutoAssignVisibility();
   setTimeout(()=>document.getElementById('nt-name').focus(),100);
 }
 function closeNewTask(){document.getElementById('new-task-overlay').classList.remove('show');}
@@ -2177,20 +2435,15 @@ async function createTask(){
     }
     cachedTasks.unshift(task);
   }
-  if(task){
+  // 通知由后端 task_create 自动写入（给所有 admin + assignee）
+  // 这里只保留"当前用户就是被分配的人"时的浏览器原生弹窗（UX 即时反馈）
+  if(task&&uid&&currentUser?.id===parseInt(uid)&&'Notification' in window&&Notification.permission==='granted'){
     const body=[
       '任务：'+name,
       task.orderer?'下单人：'+task.orderer:'',
       task.due_date?'截止：'+task.due_date:'',
     ].filter(Boolean).join(' / ');
-    if(uid){
-      await sbRpc('notif_create',{p_user_id:parseInt(uid),p_task_id:task.id,p_title:'你有一个新任务',p_body:body});
-      if(currentUser?.id===parseInt(uid)&&'Notification' in window&&Notification.permission==='granted'){
-        new Notification('你有一个新任务',{body});
-      }
-    }
-    for(const a of cachedUsers.filter(u=>u.role==='admin'))
-      await sendNotif(a.id,'新订单',body,task.id);
+    new Notification('你有一个新任务',{body});
   }
   if(task) opLog('新建任务','task',String(task.id),name,{product:task.product||'',kind:taskKind});
   closeNewTask();
@@ -2209,6 +2462,44 @@ async function saveTaskUrl(id){
   const msg=document.getElementById('td-url-msg');
   if(msg){msg.textContent='已保存';setTimeout(()=>{if(msg)msg.textContent='';},2000);}
   renderTasks();
+}
+async function importTaskUrlsFromCsv(id){
+  const fileInput=document.getElementById('td-url-csv-'+id);
+  const file=fileInput?.files?.[0];
+  if(!file)return;
+  const t=cachedTasks.find(t=>t.id===id);
+  if(!t){fileInput.value='';return;}
+  const qty=taskQty(t);
+  try{
+    const text=new TextDecoder('gbk').decode(await file.arrayBuffer());
+    const lines=text.split(/\r?\n/).filter(l=>l.trim());
+    if(lines.length<2)throw new Error('文件为空');
+    const headers=_parseCsvLine(lines[0]);
+    const urlCol=headers.indexOf('视频链接');
+    if(urlCol<0)throw new Error('未找到「视频链接」列，请确认是抖店成片导出 CSV');
+    const urls=[];
+    for(let i=1;i<lines.length;i++){
+      const f=_parseCsvLine(lines[i]);
+      const u=f[urlCol]?.trim();
+      if(u)urls.push(u);
+    }
+    if(!urls.length)throw new Error('表格里没找到有效链接');
+    const overflow=urls.length>qty;
+    const useUrls=urls.slice(0,qty);
+    for(let i=0;i<qty;i++){
+      const inp=document.getElementById('td-url-'+i);
+      if(inp)inp.value=useUrls[i]||'';
+    }
+    await saveTaskUrl(id);
+    let msg=`已导入 ${useUrls.length} 条`;
+    if(overflow)msg+=`（表格共 ${urls.length} 条，超出 ${urls.length-qty} 条已丢弃）`;
+    else if(useUrls.length<qty)msg+=`（任务有 ${qty} 个槽，剩 ${qty-useUrls.length} 个留空）`;
+    showToast(msg);
+  }catch(e){
+    showToast('导入失败：'+(e?.message||e),'#EF4444');
+  }finally{
+    fileInput.value='';
+  }
 }
 async function saveTaskQty(id){
   const qty=Math.max(1,parseInt(document.getElementById('td-qty')?.value)||1);
@@ -2435,7 +2726,7 @@ function setCostDateRange(v){
   if(os){os.disabled=!show;if(!show)os.value='';}
   if(oe){oe.disabled=!show;if(!show)oe.value='';}
   if(osep)osep.classList.toggle('off',!show);
-  renderTasks();refreshCharts();
+  taskPage=0;renderTasks();refreshCharts();
 }
 function setCostSpecificDate(){
   costDateStart=document.getElementById('cost-date-start')?.value||'';
@@ -2443,7 +2734,7 @@ function setCostSpecificDate(){
   costDateRange=(costDateStart||costDateEnd)?'specific':'all';
   const os=document.getElementById('overview-cost-date-start');if(os)os.value=costDateStart;
   const oe=document.getElementById('overview-cost-date-end');if(oe)oe.value=costDateEnd;
-  renderTasks();refreshCharts();
+  taskPage=0;renderTasks();refreshCharts();
 }
 function setOverviewCostSpecificDate(){
   costDateStart=document.getElementById('overview-cost-date-start')?.value||'';
@@ -4141,7 +4432,7 @@ function renderAbSummarySection(id,title,data,type){
   const cacheKey=sectionInsightKey(type);
   if(!_insightCache[cacheKey]){const ls=localStorage.getItem('abinsight:'+cacheKey);if(ls){try{_insightCache[cacheKey]=JSON.parse(ls);}catch(e){}}}
   const cached=_insightCache[cacheKey];
-  const isOwnTeam=currentUser?.team_id!=null&&currentTeamFilter===currentUser.team_id;
+  const isOwnTeam=currentUser?.team_id==null||currentTeamFilter===currentUser.team_id;
   const btnLabel=cached?'🔄 刷新':'💡 AI 汇总';
   el.innerHTML=`<div class="ab-section-title">${title}${isOwnTeam?`<button onclick="generateSectionInsight('${type}',this)" style="border:none;background:var(--blue-bg);color:var(--blue);font-size:11px;font-weight:600;cursor:pointer;padding:3px 10px;border-radius:6px;font-family:inherit">${btnLabel}</button>`:''}</div>
   ${isOwnTeam?`<div id="sec-insight-${type}" style="margin-bottom:14px;padding:12px 14px;background:var(--bg3);border-radius:10px;font-size:11px;color:var(--t2);line-height:1.7${cached?'':';display:none'}">${cached?renderSectionInsight(type,cached):''}</div>`:''}
