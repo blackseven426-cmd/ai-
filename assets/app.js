@@ -133,6 +133,20 @@ async function sbRpc(fn,body={}){
   if(r.status===204||r.headers.get('content-length')==='0')return null;
   return r.json();
 }
+async function sbRpcAll(fn,body={}){
+  const PAGE=500,all=[],seenIds=new Set();
+  let p_offset=0;
+  for(let guard=0;guard<100;guard++){
+    const page=await sbRpc(fn,{...body,p_limit:PAGE,p_offset});
+    if(!Array.isArray(page)||!page.length)break;
+    if(page[0]?.id!=null&&seenIds.has(page[0].id))break;
+    page.forEach(row=>{if(row?.id!=null)seenIds.add(row.id);});
+    all.push(...page);
+    if(page.length<PAGE)break;
+    p_offset+=page.length;
+  }
+  return all;
+}
 function opLog(action,targetType,targetId,targetName,detail){
   sbRpc('op_log_create',{p_action:action,p_target_type:targetType||null,p_target_id:String(targetId||''),p_target_name:targetName||'',p_detail:detail||{}}).catch(()=>{});
 }
@@ -307,7 +321,7 @@ async function loadAll(){
     const teamId=getEffectiveTeamId();
     const [accounts,tasks,users,logs,settings,teams]=await Promise.all([
       safe(sbRpc('account_list',{p_team_id:teamId})),
-      safe(sbRpc('task_list',{p_team_id:teamId})),
+      safe(sbRpcAll('task_list',{p_team_id:teamId})),
       safe(sbRpc('get_users',{p_team_id:teamId})),
       isAdmin?safe(sbRpc('log_list',{p_limit:100,p_team_id:teamId})):Promise.resolve([]),
       isAdmin?safe(sbRpc('settings_list',{})):Promise.resolve([]),
@@ -926,6 +940,7 @@ function setSpecificChartDate(key){
   f.start=s?.value||'';
   f.end=e?.value||'';
   f.range=(f.start||f.end)?'specific':'all';
+  if(f.start&&!f.end&&e)try{e.showPicker();}catch(_){e.focus();}
   refreshCharts();
 }
 function dueDateMatches(dueDate,range,startVal,endVal){
@@ -2096,6 +2111,9 @@ function openNewTask(){
   document.getElementById('nt-due').value='';
   document.getElementById('nt-attachment').value='';
   document.getElementById('nt-err').textContent='';
+  document.getElementById('nt-kind').value='';
+  document.getElementById('nt-mtype').value='';
+  document.getElementById('nt-mtype-wrap').style.display='';
   document.getElementById('new-task-overlay').classList.add('show');
   setTimeout(()=>document.getElementById('nt-name').focus(),100);
 }
@@ -2258,15 +2276,15 @@ async function previewCsvImport(){
       let completedAt=null;
       if(pubRaw){try{completedAt=new Date(pubRaw).toISOString();}catch(e){}}
       const rawUrl=COL.url>=0?f[COL.url]?.trim():'';
-      // 成片：二级分类 → product；素材：二级分类 → material_type，product 留空
+      // 成片/素材：二级分类 → product
       const mtypeRaw=COL.mtype>=0?(f[COL.mtype]?.trim()||null):null;
       _csvImportRows.push({
         name,
         _task_url:rawUrl?JSON.stringify([rawUrl]):null,
         _completed_at:completedAt,
         assignee_id:user?user.id:null,
-        product:isMaterial?null:mtypeRaw,
-        material_type:isMaterial?mtypeRaw:null,
+        product:mtypeRaw,
+        material_type:null,
         task_kind:_csvImportType,status:'done',
         due_date:dueDate,difficulty:'t2',credit_cost:0,
       });
@@ -3211,19 +3229,22 @@ function renderOverviewPanels(){
 }
 
 function updateMemberCostTable(){
-  const done=filterTasksBase(cachedTasks).filter(t=>t.status==='done'&&t.stat_cost!=null);
+  const mcf=chartDateFilters.memberCost;
+  // 按截止日期过滤（与看板一致），统计完成任务
+  const done=filterTasksBase(cachedTasks).filter(t=>
+    t.status==='done'&&dueDateMatches(t.due_date,mcf.range,mcf.start,mcf.end)
+  );
   const byMember={};
   done.forEach(t=>{
-    const rs=getTaskStatForRange(t);
-    if(rs.cost===0&&rs.pay===0)return;
     const name=t.assignee?.display_name||'未分配';
     const color=t.assignee?.color||'#94A3B8';
     if(!byMember[name])byMember[name]={cost:0,pay:0,count:0,color};
-    byMember[name].cost+=rs.cost;
-    byMember[name].pay+=rs.pay;
-    byMember[name].count++;
+    byMember[name].count+=taskQty(t);
+    byMember[name].cost+=Number(t.stat_cost??0);
+    byMember[name].pay+=Number(t.pay_amount??0);
   });
-  const rows=Object.entries(byMember).sort((a,b)=>b[1].cost-a[1].cost);
+  const filtered=Object.fromEntries(Object.entries(byMember).filter(([,d])=>d.cost>0||d.pay>0));
+  const rows=Object.entries(filtered).sort((a,b)=>b[1].cost-a[1].cost);
   const el=document.getElementById('member-cost-table');
   if(!el)return;
   if(!rows.length){el.innerHTML='<div style="text-align:center;padding:32px;color:var(--t3);font-size:13px">暂无消耗数据</div>';return;}
@@ -3286,9 +3307,12 @@ function refreshCharts(){
     }
     if(charts.workload){
       const wl=memberWorkloadStats(workloadTaskList());
-      charts.workload.data.labels=Object.keys(wl);
+      const wKeys=Object.keys(wl);
+      const wBox=document.getElementById('chart-workload')?.parentElement;
+      if(wBox){const h=Math.max(230,wKeys.length*40);wBox.style.height=h+'px';wBox.style.minHeight=h+'px';}
+      charts.workload.data.labels=wKeys;
       charts.workload.data.datasets[0].data=Object.values(wl);
-      charts.workload.data.datasets[0].backgroundColor=Object.keys(wl).map((_,i)=>ACCT_COLORS[i%ACCT_COLORS.length]+'CC');
+      charts.workload.data.datasets[0].backgroundColor=wKeys.map((_,i)=>ACCT_COLORS[i%ACCT_COLORS.length]+'CC');
       charts.workload.update('none');
     }
     updateMemberCostTable();
@@ -3563,8 +3587,11 @@ function saveScoreRules(){
 }
 function setTrendDim(v){trendDim=v;refreshTrendChart();}
 function applyTrendRange(){
-  trendStart=document.getElementById('trend-start')?.value||'';
-  trendEnd=document.getElementById('trend-end')?.value||'';
+  const ts=document.getElementById('trend-start');
+  const te=document.getElementById('trend-end');
+  trendStart=ts?.value||'';
+  trendEnd=te?.value||'';
+  if(trendStart&&!trendEnd&&te)try{te.showPicker();}catch(_){te.focus();}
   refreshTrendChart();
 }
 
@@ -3588,6 +3615,8 @@ function initTaskCharts(){
   charts.difficulty=new Chart(document.getElementById('chart-difficulty'),{type:'bar',data:{labels:DIFF_LABELS,datasets:difficultyDatasets()},options:{responsive:true,maintainAspectRatio:false,onClick:(_,els)=>{if(els[0])openDifficultyDetail(els[0].index);},onHover:(e,els)=>{e.native.target.style.cursor=els.length?'pointer':'default';},plugins:{legend:{display:false},tooltip:{...c.tt,callbacks:{label:ctx=>`${ctx.parsed.y.toLocaleString()} 条`}}},scales:{x:{grid:{display:false},ticks:{color:c.tc,font:{size:11}}},y:{grid:{color:c.gc},ticks:{color:c.tc,font:{size:11}},beginAtZero:true,grace:'10%'}}},plugins:[barValuePlugin]});
   const wl=memberWorkloadStats(workloadTaskList());
   const wKeys=Object.keys(wl);
+  const wBox=document.getElementById('chart-workload')?.parentElement;
+  if(wBox){const h=Math.max(230,wKeys.length*40);wBox.style.height=h+'px';wBox.style.minHeight=h+'px';}
   charts.workload=new Chart(document.getElementById('chart-workload'),{type:'bar',data:{labels:wKeys,datasets:[{data:Object.values(wl),backgroundColor:wKeys.map((_,i)=>ACCT_COLORS[i%ACCT_COLORS.length]+'CC'),borderRadius:6,borderSkipped:false,barThickness:28}]},options:{responsive:true,maintainAspectRatio:false,indexAxis:'y',onClick:(_,els)=>{if(els[0])openWorkloadDetail(els[0].index);},onHover:(e,els)=>{e.native.target.style.cursor=els.length?'pointer':'default';},plugins:{legend:{display:false},tooltip:{...c.tt,callbacks:{label:ctx=>`制作条数: ${ctx.parsed.x.toLocaleString()} 条`}}},scales:{x:{grid:{color:c.gc},ticks:{color:c.tc,font:{size:11}},beginAtZero:true},y:{grid:{display:false},ticks:{color:c.tc,font:{size:11}}}}}});
   updateMemberCostTable();
   updateCostCard();
@@ -4112,9 +4141,10 @@ function renderAbSummarySection(id,title,data,type){
   const cacheKey=sectionInsightKey(type);
   if(!_insightCache[cacheKey]){const ls=localStorage.getItem('abinsight:'+cacheKey);if(ls){try{_insightCache[cacheKey]=JSON.parse(ls);}catch(e){}}}
   const cached=_insightCache[cacheKey];
+  const isOwnTeam=currentUser?.team_id!=null&&currentTeamFilter===currentUser.team_id;
   const btnLabel=cached?'🔄 刷新':'💡 AI 汇总';
-  el.innerHTML=`<div class="ab-section-title">${title}<button onclick="generateSectionInsight('${type}',this)" style="border:none;background:var(--blue-bg);color:var(--blue);font-size:11px;font-weight:600;cursor:pointer;padding:3px 10px;border-radius:6px;font-family:inherit">${btnLabel}</button></div>
-  <div id="sec-insight-${type}" style="margin-bottom:14px;padding:12px 14px;background:var(--bg3);border-radius:10px;font-size:11px;color:var(--t2);line-height:1.7${cached?'':';display:none'}">${cached?renderSectionInsight(type,cached):''}</div>
+  el.innerHTML=`<div class="ab-section-title">${title}${isOwnTeam?`<button onclick="generateSectionInsight('${type}',this)" style="border:none;background:var(--blue-bg);color:var(--blue);font-size:11px;font-weight:600;cursor:pointer;padding:3px 10px;border-radius:6px;font-family:inherit">${btnLabel}</button>`:''}</div>
+  ${isOwnTeam?`<div id="sec-insight-${type}" style="margin-bottom:14px;padding:12px 14px;background:var(--bg3);border-radius:10px;font-size:11px;color:var(--t2);line-height:1.7${cached?'':';display:none'}">${cached?renderSectionInsight(type,cached):''}</div>`:''}
   <div class="ab-summary-grid">${
     rows.map(([name,d])=>{
       const r=healthRate(d);
@@ -4409,6 +4439,15 @@ document.getElementById('task-detail-overlay').addEventListener('click',function
 document.getElementById('cost-tasks-overlay').addEventListener('click',function(e){if(e.target===this)closeCostTasks();});
 document.getElementById('ab-detail-overlay').addEventListener('click',function(e){if(e.target===this)closeAbDetail();});
 document.getElementById('health-config-overlay').addEventListener('click',function(e){if(e.target===this)closeHealthConfig();});
+function toggleNotifPanel(e){
+  e.stopPropagation();
+  const panel=document.getElementById('notif-panel');
+  if(panel)panel.classList.toggle('open');
+}
+document.addEventListener('click',e=>{
+  const panel=document.getElementById('notif-panel');
+  if(panel&&panel.classList.contains('open')&&!panel.contains(e.target))panel.classList.remove('open');
+});
 
 // ════════════════════════════════════════════════════════════════
 // §31 GRID INIT  —  仪表盘网格初始化
