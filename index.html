@@ -55,12 +55,10 @@
     <button id="oplog-nav-btn" onclick="switchTab('oplog',6)" style="display:none">操作日志</button>
   </div>
   <div class="hdr-right">
-    <details class="notif-panel" id="notif-panel" style="display:none">
-      <summary>
-        <span class="notif-title">通知</span>
-        <span class="notif-badge" id="notif-badge">0</span>
-      </summary>
-      <div class="notif-popup">
+    <div class="notif-panel" id="notif-panel" style="display:none" onclick="toggleNotifPanel(event)">
+      <span class="notif-title">通知</span>
+      <span class="notif-badge" id="notif-badge">0</span>
+      <div class="notif-popup" id="notif-popup">
         <div class="notif-tools" id="notif-tools">
           <button class="notif-read-all" onclick="markAllNotificationsRead(event)">一键已读</button>
         </div>
@@ -68,7 +66,7 @@
           <div class="empty-state" style="padding:16px 8px;font-size:12px">暂无通知</div>
         </div>
       </div>
-    </details>
+    </div>
     <div id="team-switcher" class="team-switch"></div>
     <div id="guest-state"><button class="btn-login" onclick="openLogin()">登录</button></div>
     <div class="user-pill" id="user-pill" onclick="doLogout()">
@@ -201,7 +199,7 @@
 
         <div class="overview-chart-grid overview-single-chart">
           <div class="ov-panel">
-            <div class="ov-panel-head"><h3>制作消耗明细</h3><span>与看板筛选一致</span></div>
+            <div class="ov-panel-head"><h3>制作消耗明细</h3><div class="chart-filter"><select onchange="setChartDateRange('memberCost',this.value)"><option value="all">全部</option><option value="today">今天</option><option value="7d">近7天</option><option value="30d">近30天</option><option value="specific">具体日期</option></select><input type="date" id="chart-memberCost-start" onchange="setSpecificChartDate('memberCost')" disabled><span class="date-sep off" id="chart-memberCost-sep">-</span><input type="date" id="chart-memberCost-end" onchange="setSpecificChartDate('memberCost')" disabled></div></div>
             <div id="member-cost-table" class="ov-member-cost"></div>
           </div>
         </div>
@@ -761,11 +759,11 @@
     <div class="fg"><label class="fl">任务名称 *</label><input class="fi" type="text" id="nt-name" placeholder="输入素材 / 任务名称"></div>
     <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px">
       <div class="fg"><label class="fl">所属项目</label><select class="fs" id="nt-product"><option value="">请选择</option></select></div>
-      <div class="fg"><label class="fl">素材类型</label>
+      <div class="fg" id="nt-mtype-wrap"><label class="fl">素材类型</label>
         <select class="fs" id="nt-mtype"><option value="">请选择</option><option>口播</option><option>AI开头</option><option>AI成片</option><option>AI产拍</option><option>AI片段1比1</option><option>TVC成片</option><option>TVC种草镜头</option><option>图片</option><option>短剧</option><option>其他</option></select>
       </div>
       <div class="fg"><label class="fl">任务分类 *</label>
-        <select class="fs" id="nt-kind"><option value="">请选择</option><option>成片</option><option>素材</option></select>
+        <select class="fs" id="nt-kind" onchange="document.getElementById('nt-mtype-wrap').style.display=this.value==='成片'?'none':'';if(this.value==='成片')document.getElementById('nt-mtype').value=''"><option value="">请选择</option><option>成片</option><option>素材</option></select>
       </div>
     </div>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
