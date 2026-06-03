@@ -723,6 +723,23 @@ html[data-theme=light] .btn-new,html[data-theme=light] .btn-p,html[data-theme=li
   font-size:13px;
 }
 .task-group-count{font-size:12px;color:var(--t3);font-weight:560}
+#task-pager{display:flex;align-items:center;justify-content:center;gap:12px;padding:16px 0 4px;flex-wrap:wrap}
+.pager-btn{padding:7px 18px;border-radius:20px;border:1.5px solid var(--sep2);background:var(--bg2);color:var(--t1);font-size:13px;font-weight:600;cursor:pointer;font-family:inherit;transition:border-color .15s,background .15s}
+.pager-btn:hover:not(:disabled){border-color:var(--blue);background:var(--blue-bg);color:var(--blue)}
+.pager-btn:disabled{opacity:.4;cursor:default}
+.pager-info{font-size:12px;color:var(--t3);font-weight:600;white-space:nowrap}
+#auto-assign-overlay table tr{border-bottom:1px solid var(--sep2)}
+#auto-assign-overlay table tr:last-child{border-bottom:none}
+#auto-assign-overlay table td{padding:10px 12px;vertical-align:middle}
+#auto-assign-overlay .aa-sel{padding:5px 8px;font-size:12px;border-radius:6px;border:1px solid var(--sep2);background:var(--bg2);color:var(--t1);cursor:pointer;outline:none}
+#auto-assign-overlay .aa-sel:focus{border-color:var(--blue)}
+#auto-assign-overlay .aa-skip{padding:4px 10px;border-radius:6px;border:1px solid var(--sep2);background:transparent;color:var(--t3);font-size:11px;font-weight:600;cursor:pointer;font-family:inherit}
+#auto-assign-overlay .aa-skip:hover{border-color:var(--red);color:var(--red)}
+.aa-kind{display:inline-block;padding:1px 6px;border-radius:4px;font-size:10px;font-weight:700;margin-right:4px}
+.aa-kind-film{background:rgba(34,212,122,.12);color:var(--green)}
+.aa-kind-mat{background:rgba(79,142,247,.12);color:var(--blue)}
+#auto-assign-btn:hover{background:var(--blue);color:#fff;transform:translateY(-1px)}
+#nt-auto-btn:hover{background:var(--blue);color:#fff}
 .task-row{
   min-height:70px;
   border-radius:16px;
@@ -1369,7 +1386,7 @@ html[data-theme=dark] .bento-zone .ov-money-card{background:rgba(236,232,222,.04
 .task-list .task-group-head span:first-child{position:relative;padding-left:14px}
 .task-list .task-group-head span:first-child::before{content:'';position:absolute;left:0;top:50%;transform:translateY(-50%);width:7px;height:7px;border-radius:50%;background:var(--t3)}
 .task-list .task-group-count{font-size:11px;color:var(--t3);font-weight:700;background:none}
-.task-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:10px}
+.task-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
 
 .task-card{
   position:relative;
@@ -1425,7 +1442,7 @@ html[data-theme=dark] .bento-zone .ov-money-card{background:rgba(236,232,222,.04
 @media(max-width:900px){
   .bento-zone{padding:14px 14px 16px;margin-bottom:12px;border-radius:14px}
   .zone-head{margin-bottom:10px}
-  .task-grid{grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px}
+  .task-grid{grid-template-columns:repeat(2,1fr);gap:8px}
 }
 @media(max-width:640px){
   .main{padding:14px 12px 80px}

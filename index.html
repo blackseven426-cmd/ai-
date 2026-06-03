@@ -312,6 +312,7 @@
       <option value="cost-desc">消耗 高→低</option>
       <option value="pay-desc">成交 高→低</option>
     </select>
+    <button id="auto-assign-btn" style="display:none;padding:8px 14px;border-radius:20px;border:1.5px solid var(--blue);background:var(--blue-bg);color:var(--blue);font-size:13px;font-weight:700;cursor:pointer;font-family:inherit;white-space:nowrap" onclick="openAutoAssignPanel()" title="按近 7 天该产品的分配条数均衡派单">🪄 自动分配</button>
     <button class="btn-new" id="new-task-btn" onclick="openNewTask()">+ 新建任务</button>
     <button id="batch-mode-btn" style="display:none;padding:8px 14px;border-radius:20px;border:1.5px solid var(--blue);background:var(--blue-bg);color:var(--blue);font-size:13px;font-weight:700;cursor:pointer;font-family:inherit;white-space:nowrap" onclick="toggleBatchMode()">☐ 多选</button>
     <button id="csv-import-btn" style="display:none;padding:8px 18px;border-radius:20px;border:1.5px solid var(--green);background:transparent;color:var(--green);font-size:13px;font-weight:700;cursor:pointer;font-family:inherit;white-space:nowrap" onclick="openCsvImport('成片')">↑ 导入成片</button>
@@ -337,6 +338,7 @@
     </div>
   </div>
   <div class="task-list" id="task-list"><div class="empty-state">加载中...</div></div>
+  <div id="task-pager" style="display:none"></div>
   </section><!-- end bento-zone paper -->
 </div>
 
@@ -776,13 +778,52 @@
       <div class="fg"><label class="fl">下单人</label><input class="fi" type="text" id="nt-orderer" placeholder="编导姓名"></div>
       <div class="fg"><label class="fl">截止日期</label><input class="fi" type="date" id="nt-due"></div>
     </div>
-    <div class="fg"><label class="fl">分配给</label><select class="fs" id="nt-assignee"><option value="">暂不分配</option></select></div>
+    <div class="fg"><label class="fl">分配给</label>
+      <div style="display:flex;gap:6px;align-items:stretch">
+        <select class="fs" id="nt-assignee" style="flex:1"><option value="">暂不分配</option></select>
+        <button type="button" id="nt-auto-btn" style="display:none;padding:0 14px;border-radius:8px;border:1.5px solid var(--blue);background:var(--blue-bg);color:var(--blue);font-size:12px;font-weight:700;cursor:pointer;font-family:inherit;white-space:nowrap" onclick="autoFillNewTaskAssignee()" title="按近 7 天该产品分配条数推荐">🪄 自动</button>
+      </div>
+    </div>
     <div class="fg"><label class="fl">上传图片 / 视频</label><input class="fi" type="file" id="nt-attachment" accept="image/*,video/*"></div>
     <div class="fg"><label class="fl">备注 / 脚本</label><textarea class="fi" id="nt-notes" placeholder="脚本内容或补充说明"></textarea></div>
     <div class="err-msg" id="nt-err"></div>
     <div class="modal-row">
       <button class="btn-sec" onclick="closeNewTask()">取消</button>
       <button class="btn-p" style="flex:1;margin-top:0" onclick="createTask()">创建任务</button>
+    </div>
+  </div>
+</div>
+
+<!-- Auto Assign Modal -->
+<div class="overlay" id="auto-assign-overlay" onclick="if(event.target===this)closeAutoAssignPanel()">
+  <div class="modal modal-wide" style="max-width:780px">
+    <div class="modal-title">自动分配预览</div>
+    <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px;flex-wrap:wrap">
+      <span style="font-size:12px;color:var(--t3);font-weight:600">统计窗口：</span>
+      <button class="chip aa-chip" data-d="3" onclick="setAutoAssignDays(3)">近 3 天</button>
+      <button class="chip aa-chip on" data-d="7" onclick="setAutoAssignDays(7)">近 7 天</button>
+      <span id="aa-summary" style="margin-left:auto;font-size:12px;color:var(--t2);font-weight:600">共 0 个任务</span>
+    </div>
+    <div style="font-size:11px;color:var(--t3);line-height:1.6;margin-bottom:10px">
+      规则：成片与素材分别计算。① 该分类下当前手头未完成最少者优先 → ② 该分类下该产品近 N 天分配条数最少 → ③ 该分类下该产品的累计评分最少。无产品/分类的任务跳过。
+    </div>
+    <div style="max-height:55vh;overflow-y:auto;border:1px solid var(--sep2);border-radius:10px">
+      <table style="width:100%;border-collapse:collapse;font-size:12px">
+        <thead style="position:sticky;top:0;background:var(--bg2);z-index:1">
+          <tr style="border-bottom:1px solid var(--sep2)">
+            <th style="text-align:left;padding:10px 12px;font-weight:700;color:var(--t2);font-size:11px">任务</th>
+            <th style="text-align:left;padding:10px 12px;font-weight:700;color:var(--t2);font-size:11px">产品</th>
+            <th style="text-align:left;padding:10px 12px;font-weight:700;color:var(--t2);font-size:11px">推荐 / 调整</th>
+            <th style="text-align:left;padding:10px 12px;font-weight:700;color:var(--t2);font-size:11px">该产品当期负载</th>
+            <th style="padding:10px 12px"></th>
+          </tr>
+        </thead>
+        <tbody id="auto-assign-tbody"></tbody>
+      </table>
+    </div>
+    <div class="modal-row">
+      <button class="btn-sec" onclick="closeAutoAssignPanel()">取消</button>
+      <button class="btn-p" id="aa-apply-btn" style="flex:1;margin-top:0" onclick="applyAutoAssign()">确认分配</button>
     </div>
   </div>
 </div>
