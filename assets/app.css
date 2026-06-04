@@ -1413,6 +1413,8 @@ html[data-theme=dark] .bento-zone .ov-money-card{background:rgba(236,232,222,.04
 .tk-chip{display:inline-flex;align-items:center;height:18px;padding:0 7px;border-radius:4px;font-size:10.5px;font-weight:700;background:var(--bg3);color:var(--t2);white-space:nowrap}
 .tk-chip.kind-film{background:var(--green-bg);color:var(--green)}
 .tk-chip.kind-mat{background:var(--blue-bg);color:var(--blue)}
+.tk-chip.ch-douyin{background:rgba(255,80,80,.12);color:#E04848}
+.tk-chip.ch-wechat{background:rgba(35,180,90,.12);color:#1FA757}
 .tk-chip.bd.bd-t0{background:var(--red-bg);color:var(--red)}
 .tk-chip.bd.bd-t1{background:var(--orange-bg);color:var(--orange)}
 .tk-chip.bd.bd-t2{background:var(--blue-bg);color:var(--blue)}
