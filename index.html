@@ -12,7 +12,7 @@
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/cos-js-sdk-v5/dist/cos-js-sdk-v5.min.js"></script>
 <!-- ===== CSS ===== -->
-<link rel="stylesheet" href="assets/app.css?v=redesign-topnav-fix5">
+<link rel="stylesheet" href="assets/app.css?v=redesign-topnav-fix6">
 </head>
 <body>
 <div id="toast"></div>
@@ -300,6 +300,7 @@
       <input class="fi" type="date" id="task-date-end" onchange="setSpecificDate()" disabled>
     </div>
     <button class="chip" id="export-report-btn" style="display:none" onclick="exportReportCsv()">导出</button>
+    <button class="chip" id="export-training-btn" style="display:none" onclick="exportTrainingJsonl()">📦 导出训练集</button>
     <div id="sync-group" style="display:none;align-items:center;gap:6px;flex-wrap:wrap">
       <div style="display:flex;align-items:center;gap:0;background:var(--bg2);border:1px solid var(--sep2);border-radius:20px;padding:3px 3px 3px 8px;white-space:nowrap">
         <span style="font-size:11px;color:var(--t3);margin-right:4px">消耗</span>
@@ -586,7 +587,7 @@
         <option value="其他">其他</option>
       </select>
       <span id="pt-sample-info" style="font-size:12px;color:var(--t3);margin-right:auto"></span>
-      <button class="btn-sec" onclick="runPromptAITemplates(this)" style="padding:7px 14px;font-size:12px">🤖 AI 分析</button>
+      <button id="pt-ai-run-btn" class="btn-sec" onclick="runPromptAITemplates(this)" style="padding:7px 14px;font-size:12px">🤖 AI 分析</button>
       <button class="btn-sec" onclick="runPromptNgram()" style="padding:7px 14px;font-size:12px">📊 词频统计</button>
       <button class="btn-p" onclick="openManualTemplateModal()" style="padding:7px 14px;font-size:12px;margin:0">➕ 手动新增</button>
     </div>
@@ -596,6 +597,10 @@
       <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px">
         <span style="font-size:13px;font-weight:700;color:var(--t1)">🤖 AI 总结模板</span>
         <span id="pt-ai-count" style="font-size:11px;color:var(--t3)"></span>
+        <div style="margin-left:auto;display:flex;gap:6px">
+          <button onclick="_ptSelectAll('ai')" style="padding:3px 10px;border:1px solid var(--sep2);border-radius:6px;background:var(--bg3);color:var(--t2);font-size:11px;cursor:pointer;font-family:inherit">全选</button>
+          <button id="pt-ai-deletesel" onclick="_ptDeleteSelected()" disabled style="padding:3px 10px;border:1px solid var(--sep2);border-radius:6px;background:var(--bg3);color:var(--red);font-size:11px;cursor:pointer;font-family:inherit;opacity:0.4">删除已选</button>
+        </div>
       </div>
       <div id="pt-ai-list" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:10px">
         <div class="empty-state" style="padding:24px;font-size:12px;grid-column:1/-1">点击「🤖 AI 分析」生成模板</div>
@@ -618,6 +623,10 @@
       <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px">
         <span style="font-size:13px;font-weight:700;color:var(--t1)">📝 手动模板</span>
         <span id="pt-manual-count" style="font-size:11px;color:var(--t3)"></span>
+        <div style="margin-left:auto;display:flex;gap:6px">
+          <button onclick="_ptSelectAll('manual')" style="padding:3px 10px;border:1px solid var(--sep2);border-radius:6px;background:var(--bg3);color:var(--t2);font-size:11px;cursor:pointer;font-family:inherit">全选</button>
+          <button id="pt-manual-deletesel" onclick="_ptDeleteSelected()" disabled style="padding:3px 10px;border:1px solid var(--sep2);border-radius:6px;background:var(--bg3);color:var(--red);font-size:11px;cursor:pointer;font-family:inherit;opacity:0.4">删除已选</button>
+        </div>
       </div>
       <div id="pt-manual-list" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:10px">
         <div class="empty-state" style="padding:24px;font-size:12px;grid-column:1/-1">还没有手动模板</div>
@@ -634,7 +643,9 @@
       <button onclick="closeManualTemplateModal()" style="background:none;border:none;font-size:22px;cursor:pointer;color:var(--t3);line-height:1">×</button>
     </div>
     <input type="hidden" id="pt-modal-id">
+    <input type="hidden" id="pt-modal-bucket" value="manual">
     <div class="fg"><label class="fl">模板名称</label><input class="fi" id="pt-modal-name" placeholder="如：宝妈痛点开头"></div>
+    <div class="fg"><label class="fl">适用场景</label><input class="fi" id="pt-modal-scenario" placeholder="如：适合宝妈人群、痛点引入"></div>
     <div class="fg" style="display:flex;gap:8px">
       <div style="flex:1"><label class="fl">产品</label><select class="fi" id="pt-modal-product"><option value="">通用</option></select></div>
       <div style="flex:1"><label class="fl">素材类型</label><select class="fi" id="pt-modal-mtype">
@@ -1030,6 +1041,6 @@
 </div>
 
 <!-- ===== JAVASCRIPT ===== -->
-<script src="assets/app.js?v=redesign-topnav-fix5"></script>
+<script src="assets/app.js?v=redesign-topnav-fix6"></script>
 </body>
 </html>
