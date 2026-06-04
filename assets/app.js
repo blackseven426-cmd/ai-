@@ -48,6 +48,15 @@ const COS_REGION='ap-shanghai';
 const COS_SECRET_ID='';
 const COS_SECRET_KEY='';
 const PF={jiemeng:'即梦',tapnow:'tapnow',cloud:'云管家'};
+// 渠道（抖音 / 视频号）字典
+const CHANNEL={douyin:'抖音',wechat:'视频号'};
+function channelLabel(c){return CHANNEL[c]||'抖音';}
+// 产品 → 渠道：优先读 cachedAccounts 里的 channel 字段（数据库驱动，可在积分管理 UI 修改）
+function defaultChannelOf(product){
+  if(!product)return 'douyin';
+  const a=(typeof cachedAccounts!=='undefined'?cachedAccounts:[]).find(x=>x.name===product);
+  return a?.channel||'douyin';
+}
 const OVERVIEW_ARCHIVE_COVER_ENABLED=false;
 const DL={t0:'t0 困难',t1:'t1 高级',t2:'t2 中级',t3:'t3 初级'};
 const DC={t0:'bd-t0',t1:'bd-t1',t2:'bd-t2',t3:'bd-t3'};
@@ -89,6 +98,7 @@ let dateStart='';
 let dateEnd='';
 let adminPersonFilter='';
 let adminKindFilter='';
+let channelFilter=''; // '' | 'douyin' | 'wechat'
 let abPersonFilter='all';
 let abTimeDim='all';
 let abTimePeriod='';
@@ -369,12 +379,36 @@ function renderAll(){
   renderAssignLoadPanel();
   renderCreditsSelects();
   renderLogs();
+  refreshChannelChips();
   renderTasks();
   if(document.getElementById('tab-ability')?.classList.contains('active'))renderAbilityTab();
   updatePipeActive();
   updatePipeCounts();
   refreshCharts();
   setTimeout(runCounters,300);
+}
+// 渠道筛选 chip 显隐：仅当当前 team 在该渠道下有任务时显示（应用到所有 .channel-filter-chips 实例）
+function refreshChannelChips(){
+  const wraps=document.querySelectorAll('.channel-filter-chips');
+  if(!wraps.length)return;
+  const hasDouyin=cachedTasks.some(t=>(t.channel||'douyin')==='douyin');
+  const hasWechat=cachedTasks.some(t=>(t.channel||'douyin')==='wechat');
+  const onlyOne=(hasDouyin&&!hasWechat)||(!hasDouyin&&hasWechat);
+  const hideAll=onlyOne||(!hasDouyin&&!hasWechat);
+  wraps.forEach(wrap=>{
+    const bDouyin=wrap.querySelector('[data-channel="douyin"]');
+    const bWechat=wrap.querySelector('[data-channel="wechat"]');
+    if(bDouyin)bDouyin.style.display=hasDouyin?'':'none';
+    if(bWechat)bWechat.style.display=hasWechat?'':'none';
+    wrap.style.display=hideAll?'none':'';
+  });
+  // 当前选中的渠道在隐藏列表里时，自动重置
+  if((channelFilter==='douyin'&&!hasDouyin)||(channelFilter==='wechat'&&!hasWechat)){
+    channelFilter='';
+    document.querySelectorAll('.channel-filter-chips .chip').forEach(b=>{
+      b.classList.toggle('on',(b.dataset.channel||'')==='');
+    });
+  }
 }
 
 // ════════════════════════════════════════════════════════════════
@@ -458,6 +492,16 @@ function setAdminKindFilter(val){
   if(document.getElementById('tab-score')?.classList.contains('active'))renderScoreTable();
   if(document.getElementById('tab-ability')?.classList.contains('active'))renderAbilityTab();
 }
+function setChannelFilter(val){
+  channelFilter=val;
+  taskPage=0;
+  document.querySelectorAll('.channel-filter-chips .chip').forEach(b=>{
+    b.classList.toggle('on',(b.dataset.channel||'')===(val||''));
+  });
+  renderAll();
+  if(document.getElementById('tab-score')?.classList.contains('active'))renderScoreTable();
+  if(document.getElementById('tab-ability')?.classList.contains('active'))renderAbilityTab();
+}
 function editorScope(list){
   if(currentUser?.role!=='editor'||!editorMyOrders)return list;
   return list.filter(t=>t.orderer===currentUser.display_name);
@@ -487,6 +531,7 @@ function populateAdminPersonFilter(){
 function applyBoardFilters(list){
   list=editorScope(list);
   if(adminKindFilter)list=list.filter(t=>t.task_kind===adminKindFilter);
+  if(channelFilter)list=list.filter(t=>(t.channel||'douyin')===channelFilter);
   if(adminProductFilter)list=list.filter(t=>t.product===adminProductFilter);
   if(adminPersonFilter)list=list.filter(t=>String(t.assignee?.id||'')===String(adminPersonFilter));
   return list;
@@ -528,6 +573,7 @@ function renderProdGrid(){
     const periodCost=getPeriodCost(p.name);
     const usedLabel=periodCost!=null?'期间消耗':'已用';
     const usedVal=periodCost!=null?periodCost:used;
+    const _ch=p.channel||'douyin';
     return `<div class="quota-card" style="opacity:0;animation:fadeUp .4s ${i*55}ms ease both">
       <div class="qc-head">
         <div class="qc-name">${esc(p.name)}</div>
@@ -536,6 +582,7 @@ function renderProdGrid(){
           <button class="quota-edit-btn quota-del-btn" onclick="deleteAccount(${p.id})" title="删除">×</button>
         </div>`:''}
       </div>
+      <div style="margin:-4px 0 8px"><span class="tk-chip ch-${_ch}" style="font-size:10px;height:16px;padding:0 6px">${esc(channelLabel(_ch))}</span></div>
       <div class="qc-ring-wrap">
         <svg viewBox="0 0 88 88" class="qc-svg">
           <circle class="qc-ring-bg" cx="44" cy="44" r="36"/>
@@ -581,6 +628,7 @@ function openEditAccount(id){
   editingAccountId=id;
   document.getElementById('ea-modal-title').textContent='编辑产品账号';
   document.getElementById('ea-name').value=p.name;
+  document.getElementById('ea-channel').value=p.channel||'douyin';
   document.getElementById('ea-quota').value=p.quota;
   document.getElementById('ea-remain').value=p.remain;
   document.getElementById('ea-err').textContent='';
@@ -592,6 +640,7 @@ function openNewAccount(){
   editingAccountId=null;
   document.getElementById('ea-modal-title').textContent='新增产品账号';
   document.getElementById('ea-name').value='';
+  document.getElementById('ea-channel').value='douyin';
   document.getElementById('ea-quota').value='';
   document.getElementById('ea-remain').value='';
   document.getElementById('ea-err').textContent='';
@@ -604,6 +653,7 @@ function closeEditAccount(){
 }
 async function saveEditAccount(){
   const name=document.getElementById('ea-name').value.trim();
+  const channel=document.getElementById('ea-channel').value||'douyin';
   const quota=parseInt(document.getElementById('ea-quota').value);
   const remain=parseInt(document.getElementById('ea-remain').value);
   const errEl=document.getElementById('ea-err');
@@ -616,15 +666,23 @@ async function saveEditAccount(){
       // 新建
       const teamId=getEffectiveTeamId();
       const created=await sbRpc('account_upsert',{p_name:name,p_quota:quota,p_remain:remain,p_team_id:teamId});
-      if(created&&created.id)cachedAccounts.push(created);
-      opLog('新建产品','account',String(created?.id||''),name,{quota});
+      if(created&&created.id){
+        cachedAccounts.push(created);
+        // 渠道单独写一次（account_upsert 不接受 p_channel）
+        try{await sbRpc('account_set_channel',{p_id:created.id,p_channel:channel});created.channel=channel;}catch(e){console.warn('channel save failed',e);}
+      }
+      opLog('新建产品','account',String(created?.id||''),name,{quota,channel});
     }else{
       const p=cachedAccounts.find(a=>a.id===editingAccountId);
       if(!p)return;
       const oldName=p.name;
+      const oldCh=p.channel||'douyin';
       await sbRpc('account_upsert',{p_id:p.id,p_name:name,p_quota:quota,p_remain:remain});
       p.name=name;p.quota=quota;p.remain=remain;
-      opLog('修改产品','account',String(editingAccountId),name,{quota,remain});
+      if(channel!==oldCh){
+        try{await sbRpc('account_set_channel',{p_id:p.id,p_channel:channel});p.channel=channel;}catch(e){errEl.textContent='渠道保存失败：'+(e?.message||'');}
+      }
+      opLog('修改产品','account',String(editingAccountId),name,{quota,remain,channel});
       // 改名时同步更新引用此产品的本地任务缓存（避免列表显示错位）
       if(oldName!==name){
         cachedTasks.forEach(t=>{if(t.product===oldName)t.product=name;});
@@ -1201,12 +1259,14 @@ function chartTaskList(key){
   const field=CHART_DATE_FIELD[key]||'created_at';
   let list=cachedTasks.filter(t=>chartDateMatches(fmtExportDate(t[field]),f.range,f.start,f.end));
   if(adminKindFilter)list=list.filter(t=>t.task_kind===adminKindFilter);
+  if(channelFilter)list=list.filter(t=>(t.channel||'douyin')===channelFilter);
   return list;
 }
 function workloadTaskList(){
   const f=chartDateFilters['workload']||{range:'all',start:'',end:''};
   let list=cachedTasks.filter(t=>t.status==='done'&&chartDateMatches(fmtExportDate(t.due_date),f.range,f.start,f.end));
   if(adminKindFilter)list=list.filter(t=>t.task_kind===adminKindFilter);
+  if(channelFilter)list=list.filter(t=>(t.channel||'douyin')===channelFilter);
   return list;
 }
 function memberWorkloadStats(list){
@@ -1221,6 +1281,7 @@ function memberWorkloadStats(list){
 function filterTasksBase(list){
   let out=list;
   if(adminKindFilter)out=out.filter(t=>t.task_kind===adminKindFilter);
+  if(channelFilter)out=out.filter(t=>(t.channel||'douyin')===channelFilter);
   if(searchQuery)out=out.filter(t=>[t.name,t.product,t.material_type,t.task_kind,t.orderer].filter(Boolean).join(' ').toLowerCase().includes(searchQuery));
   if(dateFilter!=='all'){
     out=out.filter(t=>dueDateMatches(t.due_date,dateFilter,dateStart,dateEnd));
@@ -1284,7 +1345,9 @@ function renderTaskRow(t,i){
     }
   }
   // meta line: only the 2 important colored chips, rest as text separated by ·
+  const _ch=t.channel||'douyin';
   const chips=[
+    `<span class="tk-chip ch-${_ch}">${esc(channelLabel(_ch))}</span>`,
     t.task_kind?`<span class="tk-chip kind-${t.task_kind==='成片'?'film':'mat'}">${esc(t.task_kind)}</span>`:'',
     t.difficulty?`<span class="tk-chip bd ${DC[t.difficulty]||''}">${esc(DL[t.difficulty]||t.difficulty)}</span>`:'',
   ].filter(Boolean).join('');
@@ -1657,6 +1720,9 @@ function _buildTaskDetailHtml(task){
   const prodOpts=[['','无项目']].concat(cachedAccounts.map(a=>[a.name,a.name]));
   const prodBadge=_renderEditableBadge(task,'product',prodOpts,canEdit);
   const matBadge=task.material_type?`<span class="badge" style="background:var(--bg4);color:var(--t3)">${esc(task.material_type)}</span>`:'';
+  // 渠道徽章（带默认 douyin 兜底）
+  const _taskCh={...task,channel:task.channel||'douyin'};
+  const channelBadge=_renderEditableBadge(_taskCh,'channel',[['douyin','抖音'],['wechat','视频号']],canEdit);
 
   // 截止日期：admin 可点击编辑
   const dueHtml=canEdit
@@ -1812,7 +1878,7 @@ function _buildTaskDetailHtml(task){
     <div class="td-section td-first">
       <div class="td-title">${esc(task.name)}</div>
       <div class="td-meta">${metaParts.map(esc).join(' · ')}${dueHtml?' · '+dueHtml:''}</div>
-      <div class="td-meta-row">${diffBadge}${kindBadge}${prodBadge}${matBadge}</div>
+      <div class="td-meta-row">${channelBadge}${diffBadge}${kindBadge}${prodBadge}${matBadge}</div>
       ${taskAttachmentHtml(task)}
     </div>
     <div class="td-section">
@@ -2370,12 +2436,20 @@ function openNewTask(){
   document.getElementById('nt-err').textContent='';
   document.getElementById('nt-kind').value='';
   document.getElementById('nt-mtype').value='';
+  document.getElementById('nt-channel').value='douyin';
   document.getElementById('nt-mtype-wrap').style.display='';
   document.getElementById('new-task-overlay').classList.add('show');
   refreshAutoAssignVisibility();
   setTimeout(()=>document.getElementById('nt-name').focus(),100);
 }
 function closeNewTask(){document.getElementById('new-task-overlay').classList.remove('show');}
+// 新建任务：选产品时按 PRODUCT_CHANNEL 映射自动联动渠道（用户仍可手动覆盖）
+function ntSyncChannelFromProduct(){
+  const prod=document.getElementById('nt-product').value;
+  const ch=defaultChannelOf(prod);
+  const sel=document.getElementById('nt-channel');
+  if(sel)sel.value=ch;
+}
 let _toastTimer=null;
 function showToast(msg,color='#22D47A'){const t=document.getElementById('toast');t.textContent=msg;t.style.background=color;t.classList.add('show');clearTimeout(_toastTimer);_toastTimer=setTimeout(()=>t.classList.remove('show'),2500);}
 async function uploadTaskAttachment(){
@@ -2414,6 +2488,7 @@ async function createTask(){
   const created=await sbRpc('task_create',{p_fields:{
     name,
     product:document.getElementById('nt-product').value||null,
+    channel:document.getElementById('nt-channel').value||'douyin',
     material_type:document.getElementById('nt-mtype').value||null,
     task_kind:taskKind,
     difficulty:document.getElementById('nt-diff').value,
@@ -3270,8 +3345,13 @@ function applyUser(user){
   document.getElementById('csv-import-btn').style.display='flex';
   document.getElementById('csv-import-material-btn').style.display='flex';
   document.getElementById('sync-group').style.display='inline-flex';
-  document.getElementById('score-nav-btn').style.display='';
-  document.getElementById('mbnav-3').style.display='';
+  // 成效分析（能力画像 + 人员评分）仅 admin 可见
+  const _scoreVisible=user.role==='admin';
+  document.getElementById('score-nav-btn').style.display=_scoreVisible?'':'none';
+  // 提示词模板（实验功能）仅超级管理员（team_id 为 null + role admin）可见
+  const _ptBtn=document.getElementById('prompts-nav-btn');
+  if(_ptBtn)_ptBtn.style.display=(user.team_id==null&&user.role==='admin')?'':'none';
+  const _mb3=document.getElementById('mbnav-3');if(_mb3)_mb3.style.display=_scoreVisible?'':'none';
   const _oplogBtn=document.getElementById('oplog-nav-btn');
   const _oplogVisible=(user.team_id==null&&user.role==='admin');
   if(_oplogBtn)_oplogBtn.style.display=_oplogVisible?'':'none';
@@ -3445,9 +3525,11 @@ function updateStatusOverview(list){
 
 function renderOverviewPanels(){
   const today=dateKey(new Date());
-  const done=cachedTasks.filter(t=>t.status==='done');
-  const overdue=cachedTasks.filter(t=>t.status!=='done'&&t.due_date&&t.due_date<today);
-  const inprogressStale=cachedTasks.filter(t=>{
+  // 渠道过滤：与看板 chip 联动
+  const _chSrc=channelFilter?cachedTasks.filter(t=>(t.channel||'douyin')===channelFilter):cachedTasks;
+  const done=_chSrc.filter(t=>t.status==='done');
+  const overdue=_chSrc.filter(t=>t.status!=='done'&&t.due_date&&t.due_date<today);
+  const inprogressStale=_chSrc.filter(t=>{
     if(t.status!=='inprogress'||!t.created_at)return false;
     return (Date.now()-new Date(t.created_at).getTime())>3*86400000;
   });
@@ -3645,7 +3727,7 @@ function trendBucketKey(dateStr,dim){
 function trendBucketLabel(key,dim){return dim==='month'?key.slice(2):key.slice(5);}
 function buildTrendData(){
   const dim=trendDim,costByDay={},madeByDay={},madeZp={},madeSc={};
-  cachedTasks.filter(t=>!adminKindFilter||t.task_kind===adminKindFilter).forEach(t=>{
+  cachedTasks.filter(t=>(!adminKindFilter||t.task_kind===adminKindFilter)&&(!channelFilter||(t.channel||'douyin')===channelFilter)).forEach(t=>{
     if(t.status!=='done')return;
     if(t.due_date){
       const k=t.due_date.slice(0,10);
@@ -3789,7 +3871,7 @@ function selectScorePeriod(period){
 }
 function renderScoreTable(){
   const rules=getScoreRules();
-  const done=cachedTasks.filter(t=>t.status==='done'&&(!adminKindFilter||t.task_kind===adminKindFilter));
+  const done=cachedTasks.filter(t=>t.status==='done'&&(!adminKindFilter||t.task_kind===adminKindFilter)&&(!channelFilter||(t.channel||'douyin')===channelFilter));
   const map={};
   done.forEach(t=>{
     const rawDate=t.due_date||t.created_at||'';
@@ -3946,7 +4028,7 @@ function updateChartThemes(){
 // ════════════════════════════════════════════════════════════════
 function healthRate(d){return d&&d.total>0?(d.green/d.total*100):0;}
 function buildAbilityData(){
-  let done=cachedTasks.filter(t=>t.status==='done'&&t.assignee&&(!adminKindFilter||t.task_kind===adminKindFilter));
+  let done=cachedTasks.filter(t=>t.status==='done'&&t.assignee&&(!adminKindFilter||t.task_kind===adminKindFilter)&&(!channelFilter||(t.channel||'douyin')===channelFilter));
   if(abTimeDim!=='all'&&abTimePeriod){
     done=done.filter(t=>{
       const ds=(t.due_date||t.created_at||'').slice(0,10)||'2000-01-01';
@@ -4683,6 +4765,7 @@ function switchTab(name,idx){
   if(name==='oplog')requestAnimationFrame(()=>loadOpLogs());
   if(name==='team')requestAnimationFrame(()=>refreshTeamTab());
   if(name==='people')requestAnimationFrame(()=>refreshPeopleTab());
+  if(name==='prompts')requestAnimationFrame(()=>renderPromptTemplatesTab());
 }
 let _kpiResizeTimer=null;
 window.addEventListener('resize',()=>{clearTimeout(_kpiResizeTimer);_kpiResizeTimer=setTimeout(updateCostCard,150);});
@@ -4756,6 +4839,293 @@ function initChartsGrid(){
 }
 
 // ════════════════════════════════════════════════════════════════
+// §33 PROMPT TEMPLATES  —  提示词模板（实验功能，localStorage 存储）
+// ════════════════════════════════════════════════════════════════
+const PT_STORE_KEY='wb-prompt-templates-v1';
+function _ptLoad(){
+  try{const s=localStorage.getItem(PT_STORE_KEY);if(!s)return {ai:[],manual:[],ngram:[]};
+    const o=JSON.parse(s);return {ai:o.ai||[],manual:o.manual||[],ngram:o.ngram||[]};
+  }catch(e){return {ai:[],manual:[],ngram:[]};}
+}
+function _ptSave(store){localStorage.setItem(PT_STORE_KEY,JSON.stringify(store));}
+function _ptGetFilters(){
+  const product=document.getElementById('pt-product')?.value||'';
+  const mtype=document.getElementById('pt-mtype')?.value||'';
+  return {product,mtype};
+}
+function _ptGetFilteredTasks(){
+  const {product,mtype}=_ptGetFilters();
+  return cachedTasks.filter(t=>{
+    if(t.status!=='done')return false;
+    if(!t.ai_prompt||t.ai_prompt.length<10)return false;
+    if(product&&t.product!==product)return false;
+    if(mtype&&t.material_type!==mtype)return false;
+    return true;
+  });
+}
+function _ptBucketMatch(item,product,mtype){
+  const im=item.mtype||item.kind||''; // 兼容旧存储里的 kind 字段
+  return (!product||item.product===product||item.product==='')&&(!mtype||im===mtype||im==='');
+}
+function renderPromptTemplatesTab(){
+  // 填充产品下拉（去重，按出现频次降序）
+  const products=[...new Set(cachedTasks.map(t=>t.product).filter(Boolean))];
+  const psel=document.getElementById('pt-product');
+  if(psel){
+    const cur=psel.value;
+    psel.innerHTML='<option value="">全部产品</option>'+products.map(p=>`<option value="${esc(p)}">${esc(p)}</option>`).join('');
+    psel.value=cur;
+  }
+  // 同步 modal 内产品下拉
+  const mpsel=document.getElementById('pt-modal-product');
+  if(mpsel){
+    const cur=mpsel.value;
+    mpsel.innerHTML='<option value="">通用</option>'+products.map(p=>`<option value="${esc(p)}">${esc(p)}</option>`).join('');
+    mpsel.value=cur;
+  }
+  const {product,mtype}=_ptGetFilters();
+  const tasks=_ptGetFilteredTasks();
+  const info=document.getElementById('pt-sample-info');
+  if(info)info.textContent=`样本：${tasks.length} 条已完成任务`;
+  const store=_ptLoad();
+  // 渲染各区
+  _ptRenderAI(store,product,mtype);
+  _ptRenderNgram(store,product,mtype);
+  _ptRenderManual(store,product,mtype);
+}
+function _ptCardHtml(bucket,item){
+  const tags=[];
+  if(item.product)tags.push(`<span style="background:var(--bg3);color:var(--blue);padding:2px 8px;border-radius:10px;font-size:10px;font-weight:600">${esc(item.product)}</span>`);
+  const _im=item.mtype||item.kind; // 兼容旧字段
+  if(_im)tags.push(`<span style="background:var(--bg3);color:var(--purple);padding:2px 8px;border-radius:10px;font-size:10px;font-weight:600">${esc(_im)}</span>`);
+  if(item.sample)tags.push(`<span style="color:var(--t3);font-size:10px">来源 ${item.sample} 条</span>`);
+  const title=item.title||item.name||'未命名模板';
+  const content=item.content||'';
+  const scenario=item.scenario?`<div style="font-size:11px;color:var(--t3);margin-bottom:6px;line-height:1.5">💡 ${esc(item.scenario)}</div>`:'';
+  return `<div style="background:var(--bg2);border:1px solid var(--sep2);border-radius:10px;padding:12px;display:flex;flex-direction:column;gap:6px">
+    <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:6px">
+      <strong style="font-size:13px;color:var(--t1);line-height:1.4">${esc(title)}</strong>
+    </div>
+    <div style="display:flex;gap:4px;flex-wrap:wrap">${tags.join('')}</div>
+    ${scenario}
+    <div style="font-size:12px;color:var(--t1);line-height:1.6;white-space:pre-wrap;background:var(--bg3);border-radius:6px;padding:8px 10px;max-height:140px;overflow-y:auto">${esc(content)}</div>
+    <div style="display:flex;gap:6px;margin-top:4px">
+      <button onclick="copyPromptTemplate('${bucket}','${item.id}',this)" style="flex:1;padding:5px 10px;border:none;border-radius:6px;background:var(--bg4);color:var(--t2);font-size:11px;font-weight:600;cursor:pointer;font-family:inherit">复制</button>
+      ${bucket==='manual'?`<button onclick="editPromptTemplate('${bucket}','${item.id}')" style="padding:5px 10px;border:none;border-radius:6px;background:var(--bg4);color:var(--t2);font-size:11px;font-weight:600;cursor:pointer;font-family:inherit">编辑</button>`:''}
+      <button onclick="deletePromptTemplate('${bucket}','${item.id}')" style="padding:5px 10px;border:none;border-radius:6px;background:var(--bg4);color:var(--red);font-size:11px;font-weight:600;cursor:pointer;font-family:inherit">删除</button>
+    </div>
+  </div>`;
+}
+function _ptRenderAI(store,product,mtype){
+  const list=store.ai.filter(it=>_ptBucketMatch(it,product,mtype));
+  const el=document.getElementById('pt-ai-list');
+  const cnt=document.getElementById('pt-ai-count');
+  if(cnt)cnt.textContent=list.length?`共 ${list.length} 个`:'';
+  if(!el)return;
+  if(!list.length){el.innerHTML='<div class="empty-state" style="padding:24px;font-size:12px;grid-column:1/-1">点击「🤖 AI 分析」生成模板</div>';return;}
+  el.innerHTML=list.map(it=>_ptCardHtml('ai',it)).join('');
+}
+function _ptRenderManual(store,product,mtype){
+  const list=store.manual.filter(it=>_ptBucketMatch(it,product,mtype));
+  const el=document.getElementById('pt-manual-list');
+  const cnt=document.getElementById('pt-manual-count');
+  if(cnt)cnt.textContent=list.length?`共 ${list.length} 个`:'';
+  if(!el)return;
+  if(!list.length){el.innerHTML='<div class="empty-state" style="padding:24px;font-size:12px;grid-column:1/-1">还没有手动模板</div>';return;}
+  el.innerHTML=list.map(it=>_ptCardHtml('manual',it)).join('');
+}
+function _ptRenderNgram(store,product,mtype){
+  const list=store.ngram.filter(it=>_ptBucketMatch(it,product,mtype));
+  const el=document.getElementById('pt-ngram-list');
+  const cnt=document.getElementById('pt-ngram-count');
+  if(cnt)cnt.textContent=list.length?`共 ${list.length} 个`:'';
+  if(!el)return;
+  if(!list.length){el.innerHTML='<div class="empty-state" style="padding:24px;font-size:12px;width:100%">点击「📊 词频统计」生成片段</div>';return;}
+  el.innerHTML=list.map(it=>{
+    const phrase=esc(it.phrase);
+    return `<button onclick="copyText('${phrase.replace(/'/g,"\\'")}',this)" title="点击复制" style="padding:6px 12px;border:1px solid var(--sep2);border-radius:14px;background:var(--bg2);color:var(--t1);font-size:12px;cursor:pointer;font-family:inherit;display:inline-flex;align-items:center;gap:6px">
+      ${phrase}<span style="color:var(--t3);font-size:10px;font-weight:600">×${it.count}</span>
+    </button>`;
+  }).join('')+`<button onclick="clearPromptNgram()" style="padding:6px 12px;border:1px dashed var(--sep2);border-radius:14px;background:transparent;color:var(--t3);font-size:11px;cursor:pointer;font-family:inherit;margin-left:6px">清空</button>`;
+}
+function clearPromptNgram(){
+  const store=_ptLoad();const {product,mtype}=_ptGetFilters();
+  store.ngram=store.ngram.filter(it=>!_ptBucketMatch(it,product,mtype));
+  _ptSave(store);renderPromptTemplatesTab();
+}
+// ── B 派：N-gram（抓 4-12 字短句级片段）─────────
+function runPromptNgram(){
+  const tasks=_ptGetFilteredTasks();
+  if(!tasks.length){showToast('当前筛选下没有可分析的任务','#F05656');return;}
+  const NS=[4,5,6,7,8,9,10,11,12];
+  const counts={};NS.forEach(n=>counts[n]=new Map());
+  tasks.forEach(t=>{
+    // 按标点和换行切句，避免跨句拼接
+    const chunks=String(t.ai_prompt).split(/[^一-龥a-zA-Z0-9]+/).filter(Boolean);
+    for(const c of chunks){
+      for(const n of NS){
+        if(c.length<n)continue;
+        for(let i=0;i<=c.length-n;i++){
+          const g=c.slice(i,i+n);
+          counts[n].set(g,(counts[n].get(g)||0)+1);
+        }
+      }
+    }
+  });
+  // 阈值：越长越宽松（长片段只要出现 2 次就有提示价值）
+  const minCount={4:3,5:3,6:2,7:2,8:2,9:2,10:2,11:2,12:2};
+  let cand=[];
+  for(const n of NS){
+    counts[n].forEach((c,phrase)=>{if(c>=minCount[n])cand.push({phrase,count:c,n});});
+  }
+  // 优先长 × 高频：先按"覆盖力（count × n）"排，再按长度，再按频次
+  cand.sort((a,b)=>(b.count*b.n)-(a.count*a.n)||b.n-a.n||b.count-a.count);
+  // 去子串：如果某短片段被一个频次相近（>= 自身 70%）的更长片段包含，丢掉它
+  const kept=[];
+  for(const it of cand){
+    const dup=kept.find(k=>k.phrase.length>it.phrase.length&&k.phrase.includes(it.phrase)&&k.count>=it.count*0.7);
+    if(!dup)kept.push(it);
+    if(kept.length>=30)break;
+  }
+  const {product,mtype}=_ptGetFilters();
+  const store=_ptLoad();
+  store.ngram=store.ngram.filter(it=>!_ptBucketMatch(it,product,mtype));
+  const now=new Date().toISOString();
+  kept.forEach((it,i)=>store.ngram.push({id:'ng-'+Date.now()+'-'+i,phrase:it.phrase,count:it.count,product,mtype,created_at:now}));
+  _ptSave(store);
+  showToast(`抓到 ${kept.length} 个高频片段`,'#22D47A');
+  renderPromptTemplatesTab();
+}
+// ── A 派：DeepSeek AI 总结 ───────────────────────
+async function runPromptAITemplates(btn){
+  if(!cachedDeepseekKey){showToast('请先在「成效分析」配置 DeepSeek API Key','#F05656');return;}
+  const tasks=_ptGetFilteredTasks();
+  if(tasks.length<3){showToast('样本太少（<3），换个筛选试试','#F05656');return;}
+  const {product,mtype}=_ptGetFilters();
+  // 优先 ROI 健康任务，最多取 30 条
+  const h=getHealthThresholds();const roiGreen=h.high;
+  const healthy=tasks.filter(t=>t.stat_cost>0&&(t.pay_amount/t.stat_cost)>=roiGreen&&(t.pay_amount/t.stat_cost)<=10);
+  const pool=healthy.length>=3?healthy:tasks;
+  const sample=pool.slice(0,30);
+  const prevTxt=btn.textContent;btn.textContent='分析中...';btn.disabled=true;
+  try{
+    const sysP=`你是千川广告提示词分析师。根据用户提供的多条历史 AI 提示词，提炼可复用的模板。
+
+要求：
+1. 找出反复出现的结构模式（开头钩子、痛点描述、产品卖点、转场、结尾 CTA 等）
+2. 每个模板包含：title（短标题，<=12字）、scenario（适用场景说明，<=30字）、content（模板正文，保留必要占位符如「[产品名]」「[人群]」）
+3. 输出 3-8 个模板，按通用度降序
+4. 模板正文应是可直接复用的结构化文本，不要罗列原句
+5. 仅返回纯 JSON，无代码块标记
+
+输出格式：
+{"templates":[{"title":"","scenario":"","content":""}]}`;
+    let userP=`筛选范围：产品=${product||'全部'} / 素材类型=${mtype||'全部'}\n样本数：${sample.length}（共筛出 ${tasks.length} 条，已优先 ROI 达标）\n\n以下是历史提示词样本：\n\n`;
+    sample.forEach((t,i)=>{userP+=`【${i+1}】${(t.ai_prompt||'').slice(0,500)}\n\n`;});
+    const resp=await fetch('https://api.deepseek.com/v1/chat/completions',{
+      method:'POST',
+      headers:{'Content-Type':'application/json','Authorization':'Bearer '+cachedDeepseekKey},
+      body:JSON.stringify({model:'deepseek-v4-flash',messages:[{role:'system',content:sysP},{role:'user',content:userP}],temperature:0.4,max_tokens:3000,response_format:{type:'json_object'}})
+    });
+    if(!resp.ok)throw new Error('HTTP '+resp.status);
+    const data=await resp.json();
+    let content=data.choices?.[0]?.message?.content||'';
+    content=content.replace(/^```json\n?/,'').replace(/\n?```$/,'').trim();
+    const parsed=JSON.parse(content);
+    const tpls=Array.isArray(parsed.templates)?parsed.templates:[];
+    if(!tpls.length)throw new Error('模型未返回模板');
+    const store=_ptLoad();
+    // 覆盖同 product+mtype 组合的旧 AI 模板（兼容旧 .kind 字段）
+    store.ai=store.ai.filter(it=>!(it.product===product&&(it.mtype||it.kind||'')===mtype));
+    const now=new Date().toISOString();
+    tpls.forEach((tp,i)=>store.ai.push({
+      id:'ai-'+Date.now()+'-'+i,
+      product,mtype,
+      title:String(tp.title||'').slice(0,40),
+      scenario:String(tp.scenario||'').slice(0,80),
+      content:String(tp.content||'').slice(0,2000),
+      sample:sample.length,
+      created_at:now
+    }));
+    _ptSave(store);
+    showToast(`生成 ${tpls.length} 个 AI 模板`,'#22D47A');
+    renderPromptTemplatesTab();
+  }catch(e){
+    console.error('prompt AI templates error',e);
+    showToast('AI 分析失败：'+(e.message||'未知错误'),'#F05656');
+  }finally{btn.disabled=false;btn.textContent=prevTxt;}
+}
+// ── 手动模板增删改 ──────────────────────────────
+function openManualTemplateModal(id){
+  renderPromptTemplatesTab(); // 刷新产品下拉
+  const ov=document.getElementById('pt-modal-overlay');
+  document.getElementById('pt-modal-err').textContent='';
+  document.getElementById('pt-modal-id').value=id||'';
+  if(id){
+    const store=_ptLoad();
+    const it=store.manual.find(x=>x.id===id);
+    if(!it){showToast('模板不存在','#F05656');return;}
+    document.getElementById('pt-modal-title').textContent='编辑模板';
+    document.getElementById('pt-modal-name').value=it.name||'';
+    document.getElementById('pt-modal-product').value=it.product||'';
+    document.getElementById('pt-modal-mtype').value=it.mtype||it.kind||'';
+    document.getElementById('pt-modal-content').value=it.content||'';
+  }else{
+    const {product,mtype}=_ptGetFilters();
+    document.getElementById('pt-modal-title').textContent='新增模板';
+    document.getElementById('pt-modal-name').value='';
+    document.getElementById('pt-modal-product').value=product;
+    document.getElementById('pt-modal-mtype').value=mtype;
+    document.getElementById('pt-modal-content').value='';
+  }
+  ov.style.display='flex';
+}
+function closeManualTemplateModal(){
+  const ov=document.getElementById('pt-modal-overlay');if(ov)ov.style.display='none';
+}
+function saveManualTemplate(){
+  const id=document.getElementById('pt-modal-id').value;
+  const name=document.getElementById('pt-modal-name').value.trim();
+  const product=document.getElementById('pt-modal-product').value;
+  const mtype=document.getElementById('pt-modal-mtype').value;
+  const content=document.getElementById('pt-modal-content').value.trim();
+  const err=document.getElementById('pt-modal-err');
+  if(!name){err.textContent='请填模板名称';return;}
+  if(content.length<5){err.textContent='模板内容至少 5 字';return;}
+  const store=_ptLoad();
+  const now=new Date().toISOString();
+  if(id){
+    const it=store.manual.find(x=>x.id===id);
+    if(it){it.name=name;it.product=product;it.mtype=mtype;delete it.kind;it.content=content;it.updated_at=now;}
+  }else{
+    store.manual.unshift({id:'mn-'+Date.now(),name,product,mtype,content,created_at:now});
+  }
+  _ptSave(store);
+  closeManualTemplateModal();
+  renderPromptTemplatesTab();
+  showToast('已保存','#22D47A');
+}
+function editPromptTemplate(bucket,id){
+  if(bucket!=='manual')return;
+  openManualTemplateModal(id);
+}
+function deletePromptTemplate(bucket,id){
+  if(!confirm('确定删除该模板？'))return;
+  const store=_ptLoad();
+  if(bucket==='ai')store.ai=store.ai.filter(it=>it.id!==id);
+  else if(bucket==='manual')store.manual=store.manual.filter(it=>it.id!==id);
+  else if(bucket==='ngram')store.ngram=store.ngram.filter(it=>it.id!==id);
+  _ptSave(store);renderPromptTemplatesTab();
+}
+function copyPromptTemplate(bucket,id,btn){
+  const store=_ptLoad();
+  const arr=store[bucket]||[];
+  const it=arr.find(x=>x.id===id);
+  if(!it)return;
+  copyText(it.content||it.phrase||'',btn);
+}
+
+// ════════════════════════════════════════════════════════════════
 // §32 INIT  —  启动入口
 // ════════════════════════════════════════════════════════════════
 restoreSession();
@@ -4769,6 +5139,14 @@ initChartsGrid();
     if(!name||name==='overview')return;
     // Guard: tab element must exist (avoids breakage when an old tab name lingers in localStorage)
     if(!document.getElementById('tab-'+name)){localStorage.removeItem('wb-tab');return;}
+    // 成效分析（ability/score）仅 admin 可见，其他角色刷新时回总览
+    if((name==='ability'||name==='score')&&currentUser?.role!=='admin'){
+      localStorage.removeItem('wb-tab');return;
+    }
+    // 提示词模板仅超级管理员可见
+    if(name==='prompts'&&!(currentUser?.team_id==null&&currentUser?.role==='admin')){
+      localStorage.removeItem('wb-tab');return;
+    }
     const navIdx=(name==='score'||name==='ability')?3:idx;
     switchTab(name,navIdx);setMobileTab(navIdx);
   }catch(e){}
