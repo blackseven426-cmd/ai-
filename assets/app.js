@@ -109,6 +109,7 @@ let searchQuery='';
 let taskPage=0;
 let _autoAssignDays=AUTO_ASSIGN_DEFAULT_DAYS;
 let _autoAssignPlan=[];   // [{task, candidateId, skipped, reason, stats}]
+let _autoAssignExcluded=new Set(); // 本次面板中排除的 uid
 let chartDateFilters={
   status:{range:'all',start:'',end:''},
   members:{range:'all',start:'',end:''},
@@ -781,7 +782,7 @@ function isAutoAssignTeam(){
   return getEffectiveTeamId()===AUTO_ASSIGN_TEAM_ID;
 }
 function autoAssignCandidates(){
-  return cachedUsers.filter(u=>u.role==='member'&&u.team_id===AUTO_ASSIGN_TEAM_ID);
+  return cachedUsers.filter(u=>u.role==='member'&&u.team_id===AUTO_ASSIGN_TEAM_ID&&!_autoAssignExcluded.has(u.id));
 }
 // 所有统计指标都按 task_kind 过滤：素材和成片的负载彼此独立
 // - currentLoad：当前手头同 kind 的未完成任务条数（status != 'done'）
@@ -864,9 +865,16 @@ function planAutoAssign(days){
     return {task:t,candidateId:r.userId,reason:r.reason,stats:r.stats};
   });
 }
+function toggleAutoAssignExclude(uid){
+  if(_autoAssignExcluded.has(uid))_autoAssignExcluded.delete(uid);
+  else _autoAssignExcluded.add(uid);
+  _autoAssignPlan=planAutoAssign(_autoAssignDays);
+  renderAutoAssignPanel();
+}
 function openAutoAssignPanel(){
   if(!isAutoAssignTeam()){showToast('自动分配仅在指定团队启用','#F5A623');return;}
   _autoAssignDays=AUTO_ASSIGN_DEFAULT_DAYS;
+  _autoAssignExcluded=new Set();
   _autoAssignPlan=planAutoAssign(_autoAssignDays);
   document.getElementById('auto-assign-overlay').classList.add('show');
   renderAutoAssignPanel();
@@ -905,6 +913,15 @@ function renderAutoAssignPanel(){
   document.querySelectorAll('#auto-assign-overlay .aa-chip').forEach(b=>{
     b.classList.toggle('on',Number(b.dataset.d)===days);
   });
+  const allMembers=cachedUsers.filter(u=>u.role==='member'&&u.team_id===AUTO_ASSIGN_TEAM_ID);
+  const excRow=document.getElementById('aa-exclude-row');
+  if(excRow){
+    excRow.innerHTML='<span style="font-size:12px;color:var(--t3);font-weight:600;flex-shrink:0">去成片：</span>'+
+      allMembers.map(u=>{
+        const ex=_autoAssignExcluded.has(u.id);
+        return `<button onclick="toggleAutoAssignExclude(${u.id})" style="padding:4px 10px;border-radius:20px;border:1px solid ${ex?'var(--red)':'var(--sep2)'};background:${ex?'var(--red-bg,rgba(220,53,53,.08))':'var(--bg2)'};color:${ex?'var(--red)':'var(--t2)'};font-size:12px;font-weight:600;cursor:pointer;font-family:inherit;text-decoration:${ex?'line-through':'none'};transition:all .15s">${esc(u.display_name)}</button>`;
+      }).join('');
+  }
   const tbody=document.getElementById('auto-assign-tbody');
   if(!_autoAssignPlan.length){
     tbody.innerHTML='<tr><td colspan="5" style="padding:24px;text-align:center;color:var(--t3)">当前筛选范围内无未分配任务</td></tr>';
@@ -2524,6 +2541,13 @@ async function createTask(){
   }});
   const task=created&&created.id?created:null;
   if(task){
+    // RPC 可能只返回部分字段，手动补齐本地表单值，防止缓存里缺字段
+    if(!task.task_kind)task.task_kind=taskKind||null;
+    if(!task.product)task.product=document.getElementById('nt-product').value||null;
+    if(!task.channel)task.channel=document.getElementById('nt-channel').value||'douyin';
+    if(!task.material_type)task.material_type=document.getElementById('nt-mtype').value||null;
+    if(!task.difficulty)task.difficulty=document.getElementById('nt-diff').value||null;
+    if(!task.due_date)task.due_date=document.getElementById('nt-due').value||null;
     if(task.assignee_id){
       const u=cachedUsers.find(u=>u.id===task.assignee_id);
       if(u)task.assignee={id:u.id,display_name:u.display_name,color:u.color};

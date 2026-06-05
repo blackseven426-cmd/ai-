@@ -940,12 +940,13 @@
 <div class="overlay" id="auto-assign-overlay" onclick="if(event.target===this)closeAutoAssignPanel()">
   <div class="modal modal-wide" style="max-width:780px">
     <div class="modal-title">自动分配预览</div>
-    <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px;flex-wrap:wrap">
+    <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;flex-wrap:wrap">
       <span style="font-size:12px;color:var(--t3);font-weight:600">统计窗口：</span>
       <button class="chip aa-chip" data-d="3" onclick="setAutoAssignDays(3)">近 3 天</button>
       <button class="chip aa-chip on" data-d="7" onclick="setAutoAssignDays(7)">近 7 天</button>
       <span id="aa-summary" style="margin-left:auto;font-size:12px;color:var(--t2);font-weight:600">共 0 个任务</span>
     </div>
+    <div id="aa-exclude-row" style="display:flex;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap"></div>
     <div style="font-size:11px;color:var(--t3);line-height:1.6;margin-bottom:10px">
       规则：成片与素材分别计算。① 该分类下当前手头未完成最少者优先 → ② 该分类下该产品近 N 天分配条数最少 → ③ 该分类下该产品的累计评分最少。无产品/分类的任务跳过。
     </div>
