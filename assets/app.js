@@ -1729,7 +1729,7 @@ function _buildTaskDetailHtml(task){
   const metaParts=[`#${id}`];
   if(createdStr)metaParts.push('创建 '+createdStr);
   if(task.orderer)metaParts.push('下单 '+task.orderer);
-  if(task.quantity>1)metaParts.push('×'+task.quantity+' 条');
+  if(!canEdit&&task.quantity>1)metaParts.push('×'+task.quantity+' 条');
 
   // 可编辑徽章：难度 / 分类 / 项目 / 素材类型（只读）
   const diffBadge=_renderEditableBadge(task,'difficulty',Object.entries(DL),canEdit);
@@ -1874,12 +1874,14 @@ function _buildTaskDetailHtml(task){
   </div>`:'';
 
   // 重组 URL section：标题行内嵌"条数"控制 + 保存提示，输入框失焦自动保存（在 _bindTaskDetailAutoSave 里绑定）
-  const urlControlHtml=canEdit?`<div style="display:inline-flex;align-items:center;gap:6px;margin-left:8px;flex-wrap:wrap">
+  const qtyControlHtml=canEdit?`<div style="display:inline-flex;align-items:center;gap:6px;margin-left:8px">
     <span style="font-size:11px;color:var(--t3)">条数</span>
-    <input class="fi" type="number" id="td-qty" min="1" max="20" value="${_qty}" style="width:50px;font-size:11px;text-align:center;padding:3px 6px">
+    <input class="fi" type="number" id="td-qty" min="1" max="99" value="${_qty}" style="width:50px;font-size:11px;text-align:center;padding:3px 6px">
     <button onclick="saveTaskQty(${id})" style="padding:3px 8px;border-radius:6px;border:none;background:var(--bg4);color:var(--t1);font-size:11px;font-weight:600;cursor:pointer;font-family:inherit">更新</button>
-    ${task.task_kind==='成片'?`<input type="file" id="td-url-csv-${id}" accept=".csv" style="display:none" onchange="importTaskUrlsFromCsv(${id})">
-    <button onclick="document.getElementById('td-url-csv-${id}').click()" style="padding:3px 10px;border-radius:6px;border:1px solid var(--blue);background:var(--blue-bg);color:var(--blue);font-size:11px;font-weight:600;cursor:pointer;font-family:inherit" title="从抖店成片导出 CSV 批量导入链接（GBK 编码，含「视频链接」列）">📤 表格导入</button>`:''}
+  </div>`:'';
+  const urlControlHtml=canEdit?`<div style="display:inline-flex;align-items:center;gap:6px;margin-left:8px;flex-wrap:wrap">
+    <input type="file" id="td-url-csv-${id}" accept=".csv" style="display:none" onchange="importTaskUrlsFromCsv(${id})">
+    <button onclick="document.getElementById('td-url-csv-${id}').click()" style="padding:3px 10px;border-radius:6px;border:1px solid var(--blue);background:var(--blue-bg);color:var(--blue);font-size:11px;font-weight:600;cursor:pointer;font-family:inherit" title="从 CSV 批量导入链接（GBK 编码，含「视频链接」列）">📤 表格导入</button>
   </div>`:'';
   const urlSectionHtml=task.status==='done'?`<div class="td-section">
     <div class="td-section-title">素材链接${urlControlHtml}<span class="td-save-hint" id="td-url-hint"></span></div>
@@ -1895,7 +1897,7 @@ function _buildTaskDetailHtml(task){
     <div class="td-section td-first">
       <div class="td-title"${canEdit?` ondblclick="renameTaskTitle(${id},this)" title="双击改名" style="cursor:text"`:''}>${esc(task.name)}</div>
       <div class="td-meta">${metaParts.map(esc).join(' · ')}${dueHtml?' · '+dueHtml:''}</div>
-      <div class="td-meta-row">${channelBadge}${diffBadge}${kindBadge}${prodBadge}${matBadge}</div>
+      <div class="td-meta-row">${channelBadge}${diffBadge}${kindBadge}${prodBadge}${matBadge}${qtyControlHtml}</div>
       ${taskAttachmentHtml(task)}
     </div>
     <div class="td-section">
@@ -2595,7 +2597,7 @@ async function importTaskUrlsFromCsv(id){
     if(lines.length<2)throw new Error('文件为空');
     const headers=_parseCsvLine(lines[0]);
     const urlCol=headers.indexOf('视频链接');
-    if(urlCol<0)throw new Error('未找到「视频链接」列，请确认是抖店成片导出 CSV');
+    if(urlCol<0)throw new Error('未找到「视频链接」列，请确认 CSV 包含此列');
     const urls=[];
     for(let i=1;i<lines.length;i++){
       const f=_parseCsvLine(lines[i]);
