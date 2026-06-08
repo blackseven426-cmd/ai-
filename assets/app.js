@@ -2198,7 +2198,8 @@ function showCompleteForm(taskId){
         ${qty>1?`<span style="font-size:11px;color:var(--t3);white-space:nowrap;min-width:20px">${i+1}.</span>`:''}
         <input class="fi" type="url" id="cf-url-${i}" value="${esc(v)}" placeholder="https://ygj.chicmax.net/#/video-detail/..." style="flex:1">
       </div>`;
-    }).join('');
+    }).join('')
+    +`<div style="margin-top:4px"><input type="file" id="cf-url-csv" accept=".csv" style="display:none" onchange="importCfUrlsFromCsv(${qty})"><button type="button" onclick="document.getElementById('cf-url-csv').click()" style="padding:3px 10px;border-radius:6px;border:1px solid var(--blue);background:var(--blue-bg);color:var(--blue);font-size:11px;font-weight:600;cursor:pointer;font-family:inherit" title="从 CSV 批量导入链接（GBK 编码，含「视频链接」列）">📤 表格导入</button></div>`;
   }
   const form=document.getElementById('complete-form');
   if(form)form.dataset.taskId=taskId;
@@ -2621,6 +2622,39 @@ async function importTaskUrlsFromCsv(id){
   }finally{
     fileInput.value='';
   }
+}
+function importCfUrlsFromCsv(qty){
+  const fileInput=document.getElementById('cf-url-csv');
+  const file=fileInput?.files?.[0];
+  if(!file){return;}
+  file.arrayBuffer().then(buf=>{
+    const text=new TextDecoder('gbk').decode(buf);
+    const lines=text.split(/\r?\n/).filter(l=>l.trim());
+    if(lines.length<2)throw new Error('文件为空');
+    const headers=_parseCsvLine(lines[0]);
+    const urlCol=headers.indexOf('视频链接');
+    if(urlCol<0)throw new Error('未找到「视频链接」列，请确认 CSV 包含此列');
+    const urls=[];
+    for(let i=1;i<lines.length;i++){
+      const f=_parseCsvLine(lines[i]);
+      const u=f[urlCol]?.trim();
+      if(u)urls.push(u);
+    }
+    if(!urls.length)throw new Error('表格里没找到有效链接');
+    const useUrls=urls.slice(0,qty);
+    for(let i=0;i<qty;i++){
+      const inp=document.getElementById('cf-url-'+i);
+      if(inp)inp.value=useUrls[i]||'';
+    }
+    let msg=`已填入 ${useUrls.length} 条`;
+    if(urls.length>qty)msg+=`（表格共 ${urls.length} 条，超出 ${urls.length-qty} 条已忽略）`;
+    else if(useUrls.length<qty)msg+=`（任务有 ${qty} 个槽，剩 ${qty-useUrls.length} 个留空）`;
+    showToast(msg);
+  }).catch(e=>{
+    showToast('导入失败：'+(e?.message||e),'#EF4444');
+  }).finally(()=>{
+    fileInput.value='';
+  });
 }
 async function saveTaskQty(id){
   const qty=Math.max(1,parseInt(document.getElementById('td-qty')?.value)||1);
