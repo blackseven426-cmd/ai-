@@ -138,9 +138,9 @@ let _cosClient=null;
 const sbH={'apikey':SB_KEY,'Authorization':'Bearer '+SB_KEY,'Content-Type':'application/json'};
 function getAuthToken(){return sessionStorage.getItem('wb-token')||null;}
 async function sbGet(t,p=''){const r=await fetch(SB_URL+'/rest/v1/'+t+p,{headers:sbH});return r.json();}
-async function sbRpc(fn,body={}){
+async function sbRpc(fn,body={},noToken){
   const t=getAuthToken();
-  if(t&&body.p_token===undefined)body.p_token=t;
+  if(t&&!noToken&&body.p_token===undefined)body.p_token=t;
   const r=await fetch(SB_URL+'/rest/v1/rpc/'+fn,{method:'POST',headers:sbH,body:JSON.stringify(body)});
   if(!r.ok){
     const txt=await r.text();
@@ -670,7 +670,10 @@ async function saveEditAccount(){
       if(created&&created.id){
         cachedAccounts.push(created);
         // 渠道单独写一次（account_upsert 不接受 p_channel）
-        try{await sbRpc('account_set_channel',{p_id:created.id,p_channel:channel});created.channel=channel;}catch(e){console.warn('channel save failed',e);}
+        try{await sbRpc('account_set_channel',{p_id:created.id,p_channel:channel},true);created.channel=channel;}catch(e){
+          errEl.textContent='产品已创建，但渠道保存失败：'+(e?.message||'请手动编辑渠道');
+          renderProdGrid();setLoad(false);return;
+        }
       }
       opLog('新建产品','account',String(created?.id||''),name,{quota,channel});
     }else{
@@ -681,7 +684,10 @@ async function saveEditAccount(){
       await sbRpc('account_upsert',{p_id:p.id,p_name:name,p_quota:quota,p_remain:remain});
       p.name=name;p.quota=quota;p.remain=remain;
       if(channel!==oldCh){
-        try{await sbRpc('account_set_channel',{p_id:p.id,p_channel:channel});p.channel=channel;}catch(e){errEl.textContent='渠道保存失败：'+(e?.message||'');}
+        try{await sbRpc('account_set_channel',{p_id:p.id,p_channel:channel},true);p.channel=channel;}catch(e){
+          errEl.textContent='渠道保存失败：'+(e?.message||'');
+          setLoad(false);return;
+        }
       }
       opLog('修改产品','account',String(editingAccountId),name,{quota,remain,channel});
       // 改名时同步更新引用此产品的本地任务缓存（避免列表显示错位）
