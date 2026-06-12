@@ -138,9 +138,9 @@ let _cosClient=null;
 const sbH={'apikey':SB_KEY,'Authorization':'Bearer '+SB_KEY,'Content-Type':'application/json'};
 function getAuthToken(){return sessionStorage.getItem('wb-token')||null;}
 async function sbGet(t,p=''){const r=await fetch(SB_URL+'/rest/v1/'+t+p,{headers:sbH});return r.json();}
-async function sbRpc(fn,body={}){
+async function sbRpc(fn,body={},noToken){
   const t=getAuthToken();
-  if(t&&body.p_token===undefined)body.p_token=t;
+  if(t&&!noToken&&body.p_token===undefined)body.p_token=t;
   const r=await fetch(SB_URL+'/rest/v1/rpc/'+fn,{method:'POST',headers:sbH,body:JSON.stringify(body)});
   if(!r.ok){
     const txt=await r.text();
@@ -670,7 +670,10 @@ async function saveEditAccount(){
       if(created&&created.id){
         cachedAccounts.push(created);
         // 渠道单独写一次（account_upsert 不接受 p_channel）
-        try{await sbRpc('account_set_channel',{p_id:created.id,p_channel:channel});created.channel=channel;}catch(e){console.warn('channel save failed',e);}
+        try{await sbRpc('account_set_channel',{p_id:created.id,p_channel:channel},true);created.channel=channel;}catch(e){
+          errEl.textContent='产品已创建，但渠道保存失败：'+(e?.message||'请手动编辑渠道');
+          renderProdGrid();setLoad(false);return;
+        }
       }
       opLog('新建产品','account',String(created?.id||''),name,{quota,channel});
     }else{
@@ -681,7 +684,10 @@ async function saveEditAccount(){
       await sbRpc('account_upsert',{p_id:p.id,p_name:name,p_quota:quota,p_remain:remain});
       p.name=name;p.quota=quota;p.remain=remain;
       if(channel!==oldCh){
-        try{await sbRpc('account_set_channel',{p_id:p.id,p_channel:channel});p.channel=channel;}catch(e){errEl.textContent='渠道保存失败：'+(e?.message||'');}
+        try{await sbRpc('account_set_channel',{p_id:p.id,p_channel:channel},true);p.channel=channel;}catch(e){
+          errEl.textContent='渠道保存失败：'+(e?.message||'');
+          setLoad(false);return;
+        }
       }
       opLog('修改产品','account',String(editingAccountId),name,{quota,remain,channel});
       // 改名时同步更新引用此产品的本地任务缓存（避免列表显示错位）
@@ -2198,7 +2204,8 @@ function showCompleteForm(taskId){
         ${qty>1?`<span style="font-size:11px;color:var(--t3);white-space:nowrap;min-width:20px">${i+1}.</span>`:''}
         <input class="fi" type="url" id="cf-url-${i}" value="${esc(v)}" placeholder="https://ygj.chicmax.net/#/video-detail/..." style="flex:1">
       </div>`;
-    }).join('');
+    }).join('')
+    +`<div style="margin-top:4px"><input type="file" id="cf-url-csv" accept=".csv" style="display:none" onchange="importCfUrlsFromCsv(${qty})"><button type="button" onclick="document.getElementById('cf-url-csv').click()" style="padding:3px 10px;border-radius:6px;border:1px solid var(--blue);background:var(--blue-bg);color:var(--blue);font-size:11px;font-weight:600;cursor:pointer;font-family:inherit" title="从 CSV 批量导入链接（GBK 编码，含「视频链接」列）">📤 表格导入</button></div>`;
   }
   const form=document.getElementById('complete-form');
   if(form)form.dataset.taskId=taskId;
@@ -2621,6 +2628,39 @@ async function importTaskUrlsFromCsv(id){
   }finally{
     fileInput.value='';
   }
+}
+function importCfUrlsFromCsv(qty){
+  const fileInput=document.getElementById('cf-url-csv');
+  const file=fileInput?.files?.[0];
+  if(!file){return;}
+  file.arrayBuffer().then(buf=>{
+    const text=new TextDecoder('gbk').decode(buf);
+    const lines=text.split(/\r?\n/).filter(l=>l.trim());
+    if(lines.length<2)throw new Error('文件为空');
+    const headers=_parseCsvLine(lines[0]);
+    const urlCol=headers.indexOf('视频链接');
+    if(urlCol<0)throw new Error('未找到「视频链接」列，请确认 CSV 包含此列');
+    const urls=[];
+    for(let i=1;i<lines.length;i++){
+      const f=_parseCsvLine(lines[i]);
+      const u=f[urlCol]?.trim();
+      if(u)urls.push(u);
+    }
+    if(!urls.length)throw new Error('表格里没找到有效链接');
+    const useUrls=urls.slice(0,qty);
+    for(let i=0;i<qty;i++){
+      const inp=document.getElementById('cf-url-'+i);
+      if(inp)inp.value=useUrls[i]||'';
+    }
+    let msg=`已填入 ${useUrls.length} 条`;
+    if(urls.length>qty)msg+=`（表格共 ${urls.length} 条，超出 ${urls.length-qty} 条已忽略）`;
+    else if(useUrls.length<qty)msg+=`（任务有 ${qty} 个槽，剩 ${qty-useUrls.length} 个留空）`;
+    showToast(msg);
+  }).catch(e=>{
+    showToast('导入失败：'+(e?.message||e),'#EF4444');
+  }).finally(()=>{
+    fileInput.value='';
+  });
 }
 async function saveTaskQty(id){
   const qty=Math.max(1,parseInt(document.getElementById('td-qty')?.value)||1);
