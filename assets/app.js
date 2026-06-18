@@ -78,6 +78,7 @@ let cachedUsers=[];
 let cachedLogs=[];
 let cachedNotifications=[];
 let cachedTeams=[];
+let cachedFollowUps=[];
 let cachedPlatformQuota=64700;
 let cachedQuickTags=['画面不够吸睛','文案稍弱','节奏偏慢','产品呈现不清晰','转化点不明确','无明显问题'];
 let cachedDeepseekKey='';
@@ -336,14 +337,16 @@ async function loadAll(){
     const isAdmin=currentUser?.role==='admin';
     const safe=p=>p.catch(e=>{console.warn('loadAll partial fail:',e?.message||e);return[];});
     const teamId=getEffectiveTeamId();
-    const [accounts,tasks,users,logs,settings,teams]=await Promise.all([
+    const [accounts,tasks,users,logs,settings,teams,followUps]=await Promise.all([
       safe(sbRpc('account_list',{p_team_id:teamId})),
       safe(sbRpcAll('task_list',{p_team_id:teamId})),
       safe(sbRpc('get_users',{p_team_id:teamId})),
       isAdmin?safe(sbRpc('log_list',{p_limit:100,p_team_id:teamId})):Promise.resolve([]),
       isAdmin?safe(sbRpc('settings_list',{})):Promise.resolve([]),
       currentUser?safe(sbRpc('team_list',{})):Promise.resolve([]),
+      currentUser?safe(sbRpc('task_followup_list_all',{})):Promise.resolve([]),
     ]);
+    cachedFollowUps=Array.isArray(followUps)?followUps:[];
     cachedAccounts=Array.isArray(accounts)?accounts:[];
     cachedUsers=Array.isArray(users)?users:[];
     cachedTeams=Array.isArray(teams)?teams:[];
@@ -538,7 +541,7 @@ function applyBoardFilters(list){
   return list;
 }
 function updatePipeCounts(){
-  const scoped=applyBoardFilters(filterTasksBase(cachedTasks));
+  const scoped=applyBoardFilters(filterTasksBase(tasksWithFollowUps()));
   const unassigned=scoped.filter(t=>t.status==='pending'&&!t.assignee);
   const readyto=scoped.filter(t=>t.status==='pending'&&t.assignee);
   const p=unassigned.reduce((s,t)=>s+taskQty(t),0);
@@ -1006,19 +1009,30 @@ function autoFillNewTaskAssignee(){
 // ════════════════════════════════════════════════════════════════
 // §8  ACTIVITY FEED  —  动态流
 // ════════════════════════════════════════════════════════════════
-function renderActivityFeed(){
-  const feed=document.getElementById('activity-feed');
-  const summary=document.getElementById('activity-summary');
-  if(!feed&&!summary)return;
-  if(!cachedLogs.length){
-    if(summary)summary.textContent='暂无动态';
-    if(feed)feed.innerHTML='<div class="act-item"><div style="padding:8px;color:var(--t3);font-size:13px">暂无动态</div></div>';
-    return;
-  }
-  const latest=cachedLogs[0];
-  const latestIsD=latest.type==='扣除';
-  if(summary)summary.textContent=`${fmtTime(new Date(latest.created_at))} · 「${latest.name}」${latest.type} ${latestIsD?'-':'+'}${latest.delta.toLocaleString()} 积分`;
-  if(feed)feed.innerHTML=cachedLogs.slice(0,3).map(log=>{
+function _buildActivityEvents(){
+  // 积分日志事件
+  const events=cachedLogs.map(log=>({
+    kind:'log',
+    at:log.created_at,
+    log,
+  }));
+  // 跟单事件：创建 + 已交付
+  cachedFollowUps.forEach(fu=>{
+    if(fu.status==='cancelled')return;
+    const parent=cachedTasks.find(t=>t.id===fu.parent_task_id);
+    const orderer=followUpOrdererUser(fu);
+    const assignee=parent?.assignee;
+    events.push({kind:'fu_create',at:fu.created_at,fu,parent,orderer,assignee});
+    if(fu.status==='done'&&fu.done_at){
+      events.push({kind:'fu_done',at:fu.done_at,fu,parent,orderer,assignee});
+    }
+  });
+  events.sort((a,b)=>new Date(b.at)-new Date(a.at));
+  return events;
+}
+function _renderActivityEvent(ev){
+  if(ev.kind==='log'){
+    const log=ev.log;
     const isD=log.type==='扣除';
     const ic=isD?'var(--red-bg)':'var(--green-bg)';
     const it=isD?'var(--red)':'var(--green)';
@@ -1029,7 +1043,49 @@ function renderActivityFeed(){
         <div class="act-time">${fmtTime(new Date(log.created_at))}${log.note?' · '+esc(log.note):''}</div>
       </div>
     </div>`;
-  }).join('');
+  }
+  if(ev.kind==='fu_create'){
+    return `<div class="act-item">
+      <div class="act-icon" style="background:var(--blue-bg);color:var(--blue)">+1</div>
+      <div>
+        <div class="act-text"><strong>${esc(ev.orderer?.display_name||'编导')}</strong> 跟单了《${esc(ev.parent?.name||'—')}》：<strong style="color:var(--blue)">${esc(ev.fu.product)}</strong></div>
+        <div class="act-time">${fmtTime(new Date(ev.at))} · 跟单创建</div>
+      </div>
+    </div>`;
+  }
+  if(ev.kind==='fu_done'){
+    return `<div class="act-item">
+      <div class="act-icon" style="background:var(--green-bg);color:var(--green)">✓</div>
+      <div>
+        <div class="act-text"><strong>${esc(ev.assignee?.display_name||'制作')}</strong> 交付《${esc(ev.parent?.name||'—')}》的跟单产品 <strong style="color:var(--green)">${esc(ev.fu.product)}</strong></div>
+        <div class="act-time">${fmtTime(new Date(ev.at))} · 跟单交付${ev.fu.credit_cost?' · -'+ev.fu.credit_cost+' 积分':''}</div>
+      </div>
+    </div>`;
+  }
+  return '';
+}
+function renderActivityFeed(){
+  const feed=document.getElementById('activity-feed');
+  const summary=document.getElementById('activity-summary');
+  if(!feed&&!summary)return;
+  const events=_buildActivityEvents();
+  if(!events.length){
+    if(summary)summary.textContent='暂无动态';
+    if(feed)feed.innerHTML='<div class="act-item"><div style="padding:8px;color:var(--t3);font-size:13px">暂无动态</div></div>';
+    return;
+  }
+  const latest=events[0];
+  if(summary){
+    if(latest.kind==='log'){
+      const isD=latest.log.type==='扣除';
+      summary.textContent=`${fmtTime(new Date(latest.at))} · 「${latest.log.name}」${latest.log.type} ${isD?'-':'+'}${latest.log.delta.toLocaleString()} 积分`;
+    } else if(latest.kind==='fu_create'){
+      summary.textContent=`${fmtTime(new Date(latest.at))} · ${latest.orderer?.display_name||'编导'} 跟单 ${latest.fu.product}`;
+    } else if(latest.kind==='fu_done'){
+      summary.textContent=`${fmtTime(new Date(latest.at))} · 跟单交付 ${latest.fu.product}`;
+    }
+  }
+  if(feed)feed.innerHTML=events.slice(0,3).map(_renderActivityEvent).join('');
 }
 
 // ════════════════════════════════════════════════════════════════
@@ -1174,6 +1230,13 @@ function filterTasks(){
 function debounce(fn,ms){let t;return(...a)=>{clearTimeout(t);t=setTimeout(()=>fn(...a),ms);};}
 const filterTasksDebounced=debounce(filterTasks,150);
 function handleTaskClick(id){
+  // 虚拟跟单卡片：跳转到 parent 详情（制作在原单详情的"跟单产出"区填链接）
+  if(typeof id==='string'&&id.startsWith('fu-')){
+    const fuId=parseInt(id.slice(3));
+    const fu=cachedFollowUps.find(f=>f.id===fuId);
+    if(fu)openTaskDetail(fu.parent_task_id);
+    return;
+  }
   if(_batchMode){toggleTaskSelection(id);return;}
   if(_clickTimer){
     clearTimeout(_clickTimer);_clickTimer=null;
@@ -1280,14 +1343,14 @@ const CHART_DATE_FIELD={difficulty:'due_date'};
 function chartTaskList(key){
   const f=chartDateFilters[key]||{range:'all',start:'',end:''};
   const field=CHART_DATE_FIELD[key]||'created_at';
-  let list=cachedTasks.filter(t=>chartDateMatches(fmtExportDate(t[field]),f.range,f.start,f.end));
+  let list=tasksWithFollowUps().filter(t=>chartDateMatches(fmtExportDate(t[field]),f.range,f.start,f.end));
   if(adminKindFilter)list=list.filter(t=>t.task_kind===adminKindFilter);
   if(channelFilter)list=list.filter(t=>(t.channel||'douyin')===channelFilter);
   return list;
 }
 function workloadTaskList(){
   const f=chartDateFilters['workload']||{range:'all',start:'',end:''};
-  let list=cachedTasks.filter(t=>t.status==='done'&&chartDateMatches(fmtExportDate(t.due_date),f.range,f.start,f.end));
+  let list=tasksWithFollowUps().filter(t=>t.status==='done'&&chartDateMatches(fmtExportDate(t.due_date),f.range,f.start,f.end));
   if(adminKindFilter)list=list.filter(t=>t.task_kind===adminKindFilter);
   if(channelFilter)list=list.filter(t=>(t.channel||'douyin')===channelFilter);
   return list;
@@ -1346,11 +1409,45 @@ function taskMatchesBoardStatus(t,status){
   if(status==='readyto')return t.status==='pending'&&!!t.assignee;
   return t.status===status;
 }
+function parseCoverUrls(raw){
+  if(!raw)return [];
+  if(Array.isArray(raw))return raw.filter(Boolean);
+  try{const p=JSON.parse(raw);return Array.isArray(p)?p.filter(Boolean):[String(raw)];}catch(e){return [String(raw)];}
+}
+function _coverMediaHtml(url){
+  const isVideo=/\.(mp4|mov|webm|m4v)(\?|$)/i.test(url);
+  return isVideo
+    ?`<video src="${esc(url)}" preload="metadata" muted playsinline></video>`
+    :`<img src="${esc(url)}" alt="" loading="lazy">`;
+}
+function taskCoverHtml(t){
+  // 优先级 1：cover_url（云管家拉的封面 或 制作手填的视频/图片 URL），多链接时多张并排
+  const covers=parseCoverUrls(t.cover_url);
+  if(covers.length){
+    const cls=covers.length>=2?' tk-cover-multi':'';
+    return `<div class="tk-cover${cls}">${covers.slice(0,4).map(_coverMediaHtml).join('')}${covers.length>4?`<span class="tk-cover-more">+${covers.length-4}</span>`:''}</div>`;
+  }
+  // 优先级 2：编导上传的附件
+  const url=t.attachment_url;
+  if(url&&t.attachment_type==='image')return `<div class="tk-cover"><img src="${esc(url)}" alt="" loading="lazy"></div>`;
+  if(url&&t.attachment_type==='video')return `<div class="tk-cover"><video src="${esc(url)}" preload="metadata" muted playsinline></video></div>`;
+  // 优先级 3：备注
+  const notes=(t.notes||'').trim();
+  if(notes)return `<div class="tk-cover tk-cover-notes"><span class="tk-cover-notes-text">${esc(notes)}</span></div>`;
+  // 兜底：占位
+  return `<div class="tk-cover tk-cover-empty"><span class="tk-cover-empty-text">${esc(t.product||t.material_type||'无封面')}</span></div>`;
+}
 function renderTaskRow(t,i){
   const statusCls='ts-'+(t.status==='pending'?(t.assignee?'readyto':'unassigned'):t.status);
   const asgn=t.assignee;
   const _rowUrls=parseTaskUrls(t.task_url);
   const hasUrl=_rowUrls.length>0;
+  const coverHtml=taskCoverHtml(t);
+  const _isVFu=t._isFollowUpVirtual;
+  const fuCount=_isVFu?0:followUpsOf(t.id).length;
+  const fuBadge=_isVFu
+    ?`<span class="tk-fu-badge" title="跟单待制作">跟单</span>`
+    :((fuCount>0&&!_batchMode)?`<span class="tk-fu-badge" title="${fuCount} 条跟单">跟单×${fuCount}</span>`:'');
   // stats: inline single-line for done tasks with cost
   let statsHtml='';
   if(t.status==='done'){
@@ -1385,10 +1482,14 @@ function renderTaskRow(t,i){
   const dueHtml=t.due_date?`<span class="tk-due">${fmtShortDate(t.due_date)}</span>`:'';
   const _bSel=_batchSelected.has(t.id);
   const _bCls=_bSel?' batch-selected':'';
-  return `<div class="task-card ${statusCls}${_bCls}" onclick="handleTaskClick(${t.id})"${hasUrl?' title="单击详情 / 双击打开链接"':''}>
+  const _canCardFu=currentUser?.role==='editor'&&!_isVFu&&t.status!=='done';
+  const cardFuBtn=_canCardFu?`<button class="tk-fu-btn" onclick="event.stopPropagation();openFollowUpModal(${t.id})" title="+1 跟单">跟单</button>`:'';
+  return `<div class="task-card ${statusCls}${_bCls}${coverHtml?' has-cover':''}" onclick="handleTaskClick(${t.id})"${hasUrl?' title="单击详情 / 双击打开链接"':''}>
     <span class="tk-accent"></span>
     ${_batchMode?`<div class="tk-batch ${_bSel?'on':''}">${_bSel?'✓':''}</div>`:''}
-    <div class="tk-title" title="${esc(taskBoardTitle(t))}">${esc(taskBoardTitle(t))}</div>
+    ${fuBadge}
+    ${coverHtml}
+    <div class="tk-title-row"><div class="tk-title" title="${esc(taskBoardTitle(t))}">${esc(taskBoardTitle(t))}</div>${cardFuBtn}</div>
     ${(chips||inlineText)?`<div class="tk-meta">${chips}${inlineText?`<span class="tk-text">${inlineText}</span>`:''}</div>`:''}
     <div class="tk-foot">
       <div class="tk-foot-l">${asgnHtml}${dueHtml}</div>
@@ -1430,7 +1531,9 @@ function goTaskPage(page){
   document.getElementById('tab-tasks')?.scrollIntoView({block:'start'});
 }
 function renderTasks(){
-  let list=applyBoardFilters(filterTasksBase(cachedTasks));
+  // 已完成 parent 的 pending 跟单子单，提升成虚拟卡片合入列表（进入"待制作"列）
+  const fuPendingVirtual=cachedFollowUps.map(followUpPendingToVirtualTask).filter(Boolean);
+  let list=applyBoardFilters(filterTasksBase([...cachedTasks,...fuPendingVirtual]));
   if(taskFilter!=='all')list=list.filter(t=>taskMatchesBoardStatus(t,taskFilter));
   const el=document.getElementById('task-list');
   if(!list.length){updateKanbanCostBar([]);el.innerHTML='<div class="empty-state">暂无任务</div>';renderTaskPager(0,0,0);return;}
@@ -1686,6 +1789,259 @@ async function batchDeleteSelected(){
 }
 
 // ════════════════════════════════════════════════════════════════
+// FOLLOW-UP HELPERS  —  跟单数据查询
+// ════════════════════════════════════════════════════════════════
+function followUpsOf(parentId){
+  return cachedFollowUps.filter(f=>f.parent_task_id===parentId&&f.status!=='cancelled');
+}
+function followUpPendingCount(parentId){
+  return cachedFollowUps.filter(f=>f.parent_task_id===parentId&&f.status==='pending').length;
+}
+function followUpOrdererUser(fu){
+  return cachedUsers.find(u=>u.id===fu.orderer_id);
+}
+
+// ════════════════════════════════════════════════════════════════
+// FOLLOW-UP MODAL  —  +1 跟单弹窗
+// ════════════════════════════════════════════════════════════════
+let _fuParentId=null;
+function openFollowUpModal(parentId){
+  const task=cachedTasks.find(t=>t.id===parentId);
+  if(!task)return;
+  if(currentUser?.role!=='editor'){showToast('只有编导可以跟单','var(--red)');return;}
+  if(task.status==='done'){showToast('已完成的任务不能跟单','var(--red)');return;}
+  _fuParentId=parentId;
+  const info=document.getElementById('fu-parent-info');
+  info.innerHTML=`原单：<b style="color:var(--t1)">${esc(task.name)}</b>${task.product?`<br>原产品：${esc(task.product)} · 难度沿用：${esc(DL[task.difficulty]||task.difficulty||'—')}`:''}`;
+  // 产品列表：排除原单产品
+  const list=document.getElementById('fu-product-list');
+  const opts=cachedAccounts.filter(a=>a.name!==task.product);
+  if(!opts.length){
+    list.innerHTML='<div style="font-size:12px;color:var(--t3);padding:8px 0;text-align:center">没有可跟单的产品（仅有原单产品）</div>';
+  }else{
+    list.innerHTML=opts.map(a=>`<label class="fu-prod-row"><input type="checkbox" value="${esc(a.name)}"><span class="fu-prod-name">${esc(a.name)}</span><span class="fu-prod-remain">剩余 ${a.remain??0}</span></label>`).join('');
+  }
+  // 默认截止日期：原单截止后一天，或今天 +3
+  const def=task.due_date||(()=>{const d=new Date();d.setDate(d.getDate()+3);return d.toISOString().slice(0,10);})();
+  document.getElementById('fu-due').value=def;
+  document.getElementById('fu-notes').value='';
+  document.getElementById('fu-err').textContent='';
+  document.getElementById('follow-up-overlay').classList.add('show');
+}
+function closeFollowUpModal(){
+  document.getElementById('follow-up-overlay').classList.remove('show');
+  _fuParentId=null;
+}
+async function submitFollowUp(){
+  const err=document.getElementById('fu-err');
+  err.textContent='';
+  if(!_fuParentId){err.textContent='参数错误';return;}
+  const parent=cachedTasks.find(t=>t.id===_fuParentId);
+  if(!parent){err.textContent='原单已不存在';return;}
+  const products=Array.from(document.querySelectorAll('#fu-product-list input[type="checkbox"]:checked')).map(b=>b.value);
+  if(!products.length){err.textContent='至少选一个产品';return;}
+  const due=document.getElementById('fu-due').value;
+  if(!due){err.textContent='请填截止日期';return;}
+  const notes=document.getElementById('fu-notes').value.trim()||null;
+  if(parent.due_date&&due<parent.due_date){
+    if(!confirm('跟单截止早于原单截止，确认提交？'))return;
+  }
+  try{
+    setLoad(true);
+    const ids=await sbRpc('task_followup_create',{
+      p_parent_id:_fuParentId,
+      p_orderer_id:currentUser.id,
+      p_products:products,
+      p_due_date:due,
+      p_notes:notes,
+      p_credit_cost:0,
+    });
+    // 重新拉跟单列表
+    const fresh=await sbRpc('task_followup_list_all',{});
+    cachedFollowUps=Array.isArray(fresh)?fresh:cachedFollowUps;
+    // 通知：原单 assignee + 原单 orderer
+    const prodLabel=products.join('、');
+    if(parent.assignee_id)await sendNotif(parent.assignee_id,'有人跟单了你正在做的任务',`${currentUser.display_name} 跟单了《${parent.name}》：${prodLabel}`,parent.id);
+    const ordererUser=cachedUsers.find(u=>u.display_name===parent.orderer);
+    if(ordererUser)await sendNotif(ordererUser.id,'你的任务被跟单',`${currentUser.display_name} 跟单了《${parent.name}》：${prodLabel}`,parent.id);
+    opLog('+1 跟单','task',String(_fuParentId),parent.name,{products,due,count:ids?.length||products.length});
+    closeFollowUpModal();
+    showToast(`已跟单 ${products.length} 个产品`);
+    // 刷新详情视图 + 列表角标
+    _renderTaskDetailView(parent);
+    renderTasks();
+  }catch(e){
+    err.textContent='跟单失败：'+(e?.message||'未知错误');
+  }finally{setLoad(false);}
+}
+
+// ════════════════════════════════════════════════════════════════
+// FOLLOW-UP RENDER  —  跟单产出区块（详情弹窗下半部）
+// ════════════════════════════════════════════════════════════════
+function _renderFollowUpsSection(task){
+  const fus=followUpsOf(task.id);
+  if(!fus.length)return '';
+  const isAssignee=currentUser?.id===task.assignee_id;
+  const isAdmin=currentUser?.role==='admin';
+  const rows=fus.map(fu=>{
+    const orderer=followUpOrdererUser(fu);
+    const ordererHtml=orderer
+      ?`<span class="fu-orderer"><span class="fu-orderer-dot" style="background:${esc(orderer.color||'#7A8599')}"></span>${esc(orderer.display_name)}</span>`
+      :`<span class="fu-orderer">编导 #${fu.orderer_id}</span>`;
+    const isDone=fu.status==='done';
+    const statusCls=isDone?'fu-status-done':'fu-status-pending';
+    const statusLabel=isDone?'已交付':'待制作';
+    const isMineEditor=currentUser?.id===fu.orderer_id;
+    const dueWarn=task.due_date&&fu.due_date&&fu.due_date<task.due_date?'style="color:var(--orange);font-weight:700"':'';
+    const noteHtml=fu.notes?`<div class="fu-notes">${esc(fu.notes)}</div>`:'';
+
+    let action='';
+    if(isDone&&fu.task_url){
+      const urls=parseTaskUrls(fu.task_url);
+      const cost=fu.stat_cost!=null?Number(fu.stat_cost):null;
+      const pay=fu.pay_amount!=null?Number(fu.pay_amount):null;
+      const roi=cost&&cost>0?(pay/cost).toFixed(2):null;
+      const statsHtml=cost!=null?`<span class="fu-stat">消耗 <b>¥${cost.toLocaleString()}</b></span><span class="fu-stat">成交 <b>¥${(pay||0).toLocaleString()}</b></span><span class="fu-stat fu-stat-roi${roi!=null&&roi<1?' warn':''}">ROI <b>${roi??'—'}</b></span>`:'';
+      action=`<div class="fu-action">
+        <a href="${esc(urls[0])}" target="_blank" rel="noopener" class="fu-link">${esc(urls[0].length>40?urls[0].slice(0,40)+'…':urls[0])}</a>
+        ${urls.length>1?`<span class="fu-link-more">+${urls.length-1}</span>`:''}
+        ${statsHtml}
+        <button class="fu-btn-sync" onclick="syncStatCost('fu-${fu.id}')" title="同步云管家消耗/成交">同步</button>
+        <button class="fu-btn-cover" onclick="editFollowUpCover(${fu.id})" title="手填封面 URL">封面</button>
+      </div>`;
+    } else if(!isDone){
+      const canDeliver=isAssignee||isAdmin;
+      const canCancel=isMineEditor||isAdmin;
+      if(canDeliver||canCancel){
+        const acct=cachedAccounts.find(a=>a.name===fu.product);
+        const remainHint=acct?`剩余 ${acct.remain??0}`:'⚠ 未找到积分账户';
+        action=`<div class="fu-action">
+          ${canDeliver?`<input class="fi fu-url-input" id="fu-url-${fu.id}" placeholder="粘贴成片链接（多条用换行）" type="text">
+            <input class="fi fu-pts-input" id="fu-pts-${fu.id}" type="number" min="1" placeholder="积分" title="${esc(remainHint)}">
+            <button class="fu-btn-done" onclick="completeFollowUp(${fu.id})">交付</button>`:''}
+          ${canCancel?`<button class="fu-btn-cancel" onclick="cancelFollowUp(${fu.id})" title="撤销跟单">×</button>`:''}
+        </div>`;
+      }
+    }
+
+    return `<div class="fu-row ${statusCls}">
+      <div class="fu-row-head">
+        <span class="fu-product">${esc(fu.product)}</span>
+        ${ordererHtml}
+        <span class="fu-due" ${dueWarn}>截止 ${esc(fu.due_date)}</span>
+        <span class="fu-status ${statusCls}">${statusLabel}</span>
+      </div>
+      ${noteHtml}
+      ${action}
+    </div>`;
+  }).join('');
+  return `<div class="td-section">
+    <div class="td-section-title">跟单产出 <span style="color:var(--t3);font-weight:600;font-size:11px;margin-left:6px">${fus.length} 条</span></div>
+    <div class="fu-list">${rows}</div>
+  </div>`;
+}
+
+async function editTaskCover(taskId){
+  const t=cachedTasks.find(t=>t.id===taskId);
+  if(!t)return;
+  const cur=parseCoverUrls(t.cover_url);
+  const def=cur.join('\n');
+  const input=prompt('粘贴封面 URL（图片或 mp4 视频，多条用换行分隔）：',def);
+  if(input===null)return;
+  const urls=input.split(/\r?\n/).map(s=>s.trim()).filter(Boolean);
+  const cover_url=urls.length?(urls.length===1?urls[0]:JSON.stringify(urls)):null;
+  try{
+    await sbRpc('task_update',{p_id:taskId,p_fields:{cover_url}});
+    t.cover_url=cover_url;
+    _renderTaskDetailView(t);renderTasks();
+    showToast('封面已更新');
+  }catch(e){showToast('保存失败：'+(e?.message||''),'var(--red)');}
+}
+async function editFollowUpCover(fuId){
+  const fu=cachedFollowUps.find(f=>f.id===fuId);
+  if(!fu)return;
+  const cur=parseCoverUrls(fu.cover_url);
+  const def=cur.join('\n');
+  const input=prompt('粘贴跟单封面 URL（图片或 mp4 视频，多条用换行分隔）：',def);
+  if(input===null)return;
+  const urls=input.split(/\r?\n/).map(s=>s.trim()).filter(Boolean);
+  const cover_url=urls.length?(urls.length===1?urls[0]:JSON.stringify(urls)):null;
+  try{
+    await sbRpc('task_followup_update_stat',{
+      p_id:fuId,
+      p_stat_cost:fu.stat_cost,
+      p_pay_amount:fu.pay_amount,
+      p_stat_date_map:fu.stat_date_map,
+      p_cover_url:cover_url,
+    });
+    fu.cover_url=cover_url;
+    const parent=cachedTasks.find(t=>t.id===fu.parent_task_id);
+    if(parent)_renderTaskDetailView(parent);
+    renderTasks();
+    showToast('封面已更新');
+  }catch(e){showToast('保存失败：'+(e?.message||''),'var(--red)');}
+}
+
+async function completeFollowUp(id){
+  const fu=cachedFollowUps.find(f=>f.id===id);
+  if(!fu)return;
+  const urlEl=document.getElementById('fu-url-'+id);
+  const ptsEl=document.getElementById('fu-pts-'+id);
+  const url=(urlEl?.value||'').trim();
+  const pts=parseInt(ptsEl?.value||'0');
+  if(!url){showToast('请填成片链接','var(--red)');urlEl?.focus();return;}
+  if(!pts||pts<1){showToast('请填积分消耗','var(--red)');ptsEl?.focus();return;}
+  const acct=cachedAccounts.find(a=>a.name===fu.product);
+  if(!acct){showToast(`未找到产品「${fu.product}」的积分账户`,'var(--red)');return;}
+  if(pts>acct.remain){
+    if(!confirm(`扣减 ${pts} 分将让账户「${fu.product}」剩余 ${acct.remain-pts}（透支 ${pts-acct.remain}），继续？`))return;
+  }
+  const parent=cachedTasks.find(t=>t.id===fu.parent_task_id);
+  const orderer=followUpOrdererUser(fu);
+  try{
+    setLoad(true);
+    // 1. 扣积分账户
+    const newRemain=acct.remain-pts;
+    await sbRpc('account_upsert',{p_id:acct.id,p_remain:newRemain});
+    acct.remain=newRemain;
+    // 2. 写积分日志
+    const note=`[跟单] ${parent?.name||''} / ${orderer?.display_name||''} / ${fu.product}`;
+    const logRet=await sbRpc('log_create',{p_name:acct.name,p_type:'扣除',p_delta:pts,p_remain:newRemain,p_note:note,p_team_id:acct.team_id});
+    if(logRet)cachedLogs.unshift(logRet);
+    // 3. 标记跟单 done + 写 credit_cost
+    const updated=await sbRpc('task_followup_complete',{p_id:id,p_task_url:url,p_credit_cost:pts});
+    Object.assign(fu,updated);
+    // 4. 通知跟单 orderer
+    if(fu.orderer_id&&parent)await sendNotif(fu.orderer_id,'你的跟单已交付',`制作完成了《${parent.name}》的跟单产品「${fu.product}」，扣 ${pts} 积分`,parent.id);
+    opLog('交付跟单','task_followup',String(id),fu.product,{url,pts});
+    if(parent)_renderTaskDetailView(parent);
+    renderTasks();
+    showToast(`已交付，扣 ${pts} 分`);
+  }catch(e){
+    showToast('交付失败：'+(e?.message||''),'var(--red)');
+  }finally{setLoad(false);}
+}
+
+async function cancelFollowUp(id){
+  const fu=cachedFollowUps.find(f=>f.id===id);
+  if(!fu)return;
+  if(!confirm(`撤销跟单「${fu.product}」？`))return;
+  try{
+    setLoad(true);
+    await sbRpc('task_followup_cancel',{p_id:id});
+    fu.status='cancelled';
+    const parent=cachedTasks.find(t=>t.id===fu.parent_task_id);
+    if(parent?.assignee_id)await sendNotif(parent.assignee_id,'跟单已撤销',`${currentUser?.display_name||'编导'} 撤销了《${parent.name}》的跟单产品「${fu.product}」`,parent.id);
+    opLog('撤销跟单','task_followup',String(id),fu.product,{});
+    if(parent)_renderTaskDetailView(parent);
+    renderTasks();
+    showToast('已撤销');
+  }catch(e){
+    showToast('撤销失败：'+(e?.message||''),'var(--red)');
+  }finally{setLoad(false);}
+}
+
+// ════════════════════════════════════════════════════════════════
 // §11 TASK DETAIL  —  任务详情弹窗
 // ════════════════════════════════════════════════════════════════
 function openTaskDetail(id){
@@ -1834,6 +2190,7 @@ function _buildTaskDetailHtml(task){
         <span id="td-roi" class="td-stat-val" style="color:var(--blue)">${_taskRoi??'—'}</span>
       </div>
       ${_hasUrls?`<button onclick="syncStatCost(${id})" style="margin-left:4px;padding:5px 12px;border-radius:8px;border:none;background:var(--orange-bg);color:var(--orange);font-size:12px;font-weight:600;cursor:pointer;font-family:inherit">同步</button>`:''}
+      <button onclick="editTaskCover(${id})" style="padding:5px 12px;border-radius:8px;border:none;background:var(--blue-bg);color:var(--blue);font-size:12px;font-weight:600;cursor:pointer;font-family:inherit" title="手填封面 URL（图片或视频）">封面</button>
       <span id="sync-err" style="font-size:12px;color:var(--red)"></span>
     </div>
     ${_multiUrl?`<div style="margin-top:10px">
@@ -1899,9 +2256,13 @@ function _buildTaskDetailHtml(task){
     <div style="display:flex;align-items:center;gap:8px"><span style="font-size:12px;color:var(--t2)">积分消耗</span><span style="font-size:15px;font-weight:800;color:var(--red)">-${task.credit_cost.toLocaleString()}</span></div>
   </div>`:'';
 
+  const canFollowUp=currentUser?.role==='editor'&&task.status!=='done';
+  const followUpBtnHtml=canFollowUp?`<button class="td-followup-btn" onclick="openFollowUpModal(${id})" title="编导跟单：为其他产品复用本任务的参考素材和脚本">+1 跟单</button>`:'';
+  const _fuCnt=followUpsOf(id).length;
+  const titleFuBadge=_fuCnt>0?`<span class="td-fu-indicator" title="${_fuCnt} 条跟单">跟单×${_fuCnt}</span>`:'';
   return `
     <div class="td-section td-first">
-      <div class="td-title"${canEdit?` ondblclick="renameTaskTitle(${id},this)" title="双击改名" style="cursor:text"`:''}>${esc(task.name)}</div>
+      <div class="td-title-row"><div class="td-title"${canEdit?` ondblclick="renameTaskTitle(${id},this)" title="双击改名" style="cursor:text"`:''}>${esc(task.name)}</div>${titleFuBadge}${followUpBtnHtml}</div>
       <div class="td-meta">${metaParts.map(esc).join(' · ')}${dueHtml?' · '+dueHtml:''}</div>
       <div class="td-meta-row">${channelBadge}${diffBadge}${kindBadge}${prodBadge}${matBadge}${qtyControlHtml}</div>
       ${taskAttachmentHtml(task)}
@@ -1918,6 +2279,7 @@ function _buildTaskDetailHtml(task){
       <div class="td-section-title">备注 / 脚本<span class="td-save-hint" id="td-notes-hint"></span></div>
       ${notesSection}
     </div>
+    ${_renderFollowUpsSection(task)}
     ${urlSectionHtml}
     ${creditSection}
     ${statCostSection}
@@ -2821,7 +3183,32 @@ async function exportReportCsv(){
       '',
       t.credit_cost||0,
     ]);
-    const csv='﻿'+[header,...rows].map(row=>row.map(csvCell).join(',')).join('\r\n');
+    // 跟单子单作为独立行（沿用原单 task_kind/material_type/difficulty）
+    const fuRows=cachedFollowUps.filter(f=>f.status!=='cancelled').map(f=>{
+      const parent=cachedTasks.find(t=>t.id===f.parent_task_id);
+      const orderer=followUpOrdererUser(f);
+      const assignee=parent?.assignee;
+      return [
+        fmtExportDate(f.created_at),
+        fmtExportDate(f.due_date),
+        orderer?.display_name||'',
+        parent?.task_kind||'',
+        parent?.material_type||'',
+        f.product||'',
+        1,
+        '[跟单] '+(f.notes||parent?.notes||''),
+        f.status==='done'?'已完成':'制作中',
+        parent?.difficulty||'',
+        assignee?.display_name||'',
+        f.status==='done'?1:0,
+        f.status==='done'?'已完成':'制作中',
+        parent?.name||'',
+        f.status==='done'?'已上传云管家':'',
+        '',
+        f.credit_cost||0,
+      ];
+    });
+    const csv='﻿'+[header,...rows,...fuRows].map(row=>row.map(csvCell).join(',')).join('\r\n');
     const blob=new Blob([csv],{type:'text/csv;charset=utf-8'});
     const url=URL.createObjectURL(blob);
     const a=document.createElement('a');
@@ -2875,7 +3262,7 @@ function setYgjToken(){
   else{localStorage.removeItem('ygj-token');alert('Token 已清除');}
 }
 function updateCostCard(){
-  const synced=filterTasksBase(cachedTasks).filter(t=>t.status==='done'&&t.stat_cost!=null);
+  const synced=filterTasksBase(tasksWithFollowUps()).filter(t=>t.status==='done'&&t.stat_cost!=null);
   let totalCost=0,totalPay=0;
   synced.forEach(t=>{const rs=getTaskStatForRange(t);totalCost+=rs.cost;totalPay+=rs.pay;});
   const roi=totalCost>0?(totalPay/totalCost).toFixed(2):null;
@@ -2977,51 +3364,105 @@ async function fetchVideoStatCostZP(videoId){
   }
   return{statCost:sum.statCost,payOrderAmount:totalPay,daily,vid:String(videoId)};
 }
+// 拉 /api/video/detail 拿封面 URL（成片和素材同接口）
+async function fetchVideoCover(videoId){
+  const token=localStorage.getItem('ygj-token');
+  if(!token)return null;
+  try{
+    const body=new URLSearchParams({isZyb:'',id:String(videoId),isPubArea:'0'});
+    const res=await fetch('https://ygj-api.chicmax.net/api/video/detail',{
+      method:'POST',
+      credentials:'include',
+      headers:{'Content-Type':'application/x-www-form-urlencoded','token':token},
+      body:body.toString(),
+    });
+    if(!res.ok){console.warn('[cover] HTTP',res.status);return null;}
+    const data=await res.json();
+    if(!data?.success){console.warn('[cover] not success',data);return null;}
+    return data?.data?.coverUrl||data?.data?.videoUrl||null;
+  }catch(e){console.warn('[cover] err',e);return null;}
+}
+
+// 抽取：根据 URL 列表 + task_kind 决定 fetcher，并合算到一个 {cost,pay,daily,byUrl,coverUrl} 结构
+async function _aggregateStatFromUrls(urls,taskKind){
+  const fetcher=taskKind==='成片'?fetchVideoStatCostZP:fetchVideoStatCost;
+  const settled=await Promise.allSettled(
+    urls.map(url=>{
+      const match=url.match(/video-detail\/(\d+)/);
+      return match?fetcher(parseInt(match[1])):Promise.reject('skip');
+    })
+  );
+  let totalCost=0,totalPay=0,anyData=false;
+  const daily={},byUrl={};
+  const failReasons=[];
+  const videoIds=[];
+  for(const r of settled){
+    if(r.status==='fulfilled'){
+      totalCost+=r.value.statCost;totalPay+=r.value.payOrderAmount;anyData=true;
+      const vid=r.value.vid;
+      videoIds.push(vid);
+      if(!byUrl[vid])byUrl[vid]={};
+      for(const [date,d] of Object.entries(r.value.daily)){
+        if(!daily[date])daily[date]={cost:0,pay:0};
+        daily[date].cost+=d.cost;daily[date].pay+=d.pay;
+        if(!byUrl[vid][date])byUrl[vid][date]={cost:0,pay:0};
+        byUrl[vid][date].cost+=d.cost;byUrl[vid][date].pay+=d.pay;
+      }
+    } else {
+      failReasons.push(String(r.reason?.message||r.reason));
+    }
+  }
+  // 多链接：每个 videoId 都拉封面，按顺序排列
+  const covers=videoIds.length?(await Promise.all(videoIds.map(fetchVideoCover))).filter(Boolean):[];
+  const coverUrl=covers.length?JSON.stringify(covers):null;
+  return {anyData,totalCost,totalPay,daily,byUrl,coverUrl,failReasons};
+}
+
 async function syncStatCost(taskId){
-  const task=cachedTasks.find(t=>t.id===taskId);
-  const urls=parseTaskUrls(task?.task_url);
+  // 跟单子单：taskId 形如 'fu-123'
+  const isFu=typeof taskId==='string'&&taskId.startsWith('fu-');
+  let fu=null,parent=null,task=null,urls=[],taskKind='';
+  if(isFu){
+    const fuId=parseInt(taskId.slice(3));
+    fu=cachedFollowUps.find(f=>f.id===fuId);
+    if(!fu)return;
+    parent=cachedTasks.find(t=>t.id===fu.parent_task_id);
+    urls=parseTaskUrls(fu.task_url);
+    taskKind=parent?.task_kind||'';
+  } else {
+    task=cachedTasks.find(t=>t.id===taskId);
+    urls=parseTaskUrls(task?.task_url);
+    taskKind=task?.task_kind||'';
+  }
   if(!urls.length)return;
   const errEl=document.getElementById('sync-err');
-  const fetcher=task?.task_kind==='成片'?fetchVideoStatCostZP:fetchVideoStatCost;
   setLoad(true);
   try{
-    const settled=await Promise.allSettled(
-      urls.map(url=>{
-        const match=url.match(/video-detail\/(\d+)/);
-        return match?fetcher(parseInt(match[1])):Promise.reject('skip');
-      })
-    );
-    let totalCost=0,totalPay=0,anyData=false;
-    const daily={},byUrl={};
-    for(const r of settled){
-      if(r.status==='fulfilled'){
-        totalCost+=r.value.statCost;totalPay+=r.value.payOrderAmount;anyData=true;
-        const vid=r.value.vid;if(!byUrl[vid])byUrl[vid]={};
-        for(const [date,d] of Object.entries(r.value.daily)){
-          if(!daily[date])daily[date]={cost:0,pay:0};
-          daily[date].cost+=d.cost;daily[date].pay+=d.pay;
-          if(!byUrl[vid][date])byUrl[vid][date]={cost:0,pay:0};
-          byUrl[vid][date].cost+=d.cost;byUrl[vid][date].pay+=d.pay;
-        }
-      }
-    }
-    if(!anyData){
-      const reasons=settled.map(r=>r.status==='rejected'?String(r.reason?.message||r.reason):'skip').join(' | ');
-      throw new Error(reasons||'该素材暂无消耗数据');
-    }
+    const {anyData,totalCost,totalPay,daily,byUrl,coverUrl,failReasons}=await _aggregateStatFromUrls(urls,taskKind);
+    if(!anyData)throw new Error(failReasons.join(' | ')||'该素材暂无消耗数据');
     const statDateMap=JSON.stringify({daily,byUrl});
-    await sbRpc('task_update',{p_id:taskId,p_fields:{stat_cost:totalCost,pay_amount:totalPay,stat_date_map:statDateMap}});
-    task.stat_cost=totalCost;task.pay_amount=totalPay;task.stat_date_map=statDateMap;
-    const rs=getTaskStatForRange(task);
-    const el=document.getElementById('td-stat-cost');if(el)el.textContent=Number(rs.cost).toLocaleString();
-    const pe=document.getElementById('td-pay-amount');if(pe)pe.textContent=Number(rs.pay).toLocaleString();
-    const re=document.getElementById('td-roi');if(re)re.textContent=rs.cost>0?(rs.pay/rs.cost).toFixed(2):'—';
+    if(isFu){
+      await sbRpc('task_followup_update_stat',{p_id:fu.id,p_stat_cost:totalCost,p_pay_amount:totalPay,p_stat_date_map:statDateMap,p_cover_url:coverUrl});
+      fu.stat_cost=totalCost;fu.pay_amount=totalPay;fu.stat_date_map=statDateMap;
+      if(coverUrl)fu.cover_url=coverUrl;
+      if(parent)_renderTaskDetailView(parent);
+    } else {
+      const patch={stat_cost:totalCost,pay_amount:totalPay,stat_date_map:statDateMap};
+      if(coverUrl)patch.cover_url=coverUrl;
+      await sbRpc('task_update',{p_id:taskId,p_fields:patch});
+      Object.assign(task,patch);
+      const rs=getTaskStatForRange(task);
+      const el=document.getElementById('td-stat-cost');if(el)el.textContent=Number(rs.cost).toLocaleString();
+      const pe=document.getElementById('td-pay-amount');if(pe)pe.textContent=Number(rs.pay).toLocaleString();
+      const re=document.getElementById('td-roi');if(re)re.textContent=rs.cost>0?(rs.pay/rs.cost).toFixed(2):'—';
+      if(urls.length>1&&document.getElementById('td-breakdown-rows'))loadUrlBreakdown(task);
+    }
     if(errEl)errEl.textContent='';
-    if(urls.length>1&&document.getElementById('td-breakdown-rows'))loadUrlBreakdown(task);
-    if('Notification' in window&&Notification.permission==='granted')new Notification('同步成功',{body:'任务「'+task.name+'」消耗数据已更新'});
+    if('Notification' in window&&Notification.permission==='granted')new Notification('同步成功',{body:(isFu?'跟单「'+fu.product+'」':'任务「'+task.name+'」')+'消耗数据已更新'});
     refreshCharts();renderTasks();
   }catch(e){
     if(errEl)errEl.innerHTML=e.message==='NO_TOKEN'?'缺少Token &nbsp;<button onclick="setYgjToken()" style="padding:3px 10px;border-radius:6px;border:none;background:var(--blue-bg);color:var(--blue);font-size:11px;font-weight:600;cursor:pointer;font-family:inherit">去设置</button>':e.message;
+    else showToast('同步失败：'+(e?.message||''),'var(--red)');
   }finally{setLoad(false);}
 }
 async function syncAllStatCost(){
@@ -3032,28 +3473,35 @@ async function syncAllStatCost(){
   }
   const token=localStorage.getItem('ygj-token');
   if(!token){setYgjToken();return;}
-  const targets=cachedTasks.filter(t=>t.status==='done'&&t.task_url);
+  // 原单任务 + 跟单子单（已交付且填了链接）一起批量同步
+  const taskTargets=cachedTasks.filter(t=>t.status==='done'&&t.task_url).map(t=>({kind:'task',id:t.id,key:'t:'+t.id,task_url:t.task_url,task_kind:t.task_kind,name:t.name}));
+  const fuTargets=cachedFollowUps.filter(f=>f.status==='done'&&f.task_url).map(f=>{
+    const parent=cachedTasks.find(t=>t.id===f.parent_task_id);
+    return {kind:'fu',id:f.id,key:'f:'+f.id,task_url:f.task_url,task_kind:parent?.task_kind||'',name:'[跟单]'+(parent?.name||'')+'·'+f.product};
+  });
+  const targets=[...taskTargets,...fuTargets];
   if(!targets.length){alert('没有已完成且有链接的任务');return;}
   setLoad(true);
   const LIMIT=5;
   const jobs=[];
   const taskAcc=new Map();
-  for(const task of targets){
-    taskAcc.set(task.id,{cost:0,pay:0,hasData:false,daily:{},byUrl:{}});
-    for(const url of parseTaskUrls(task.task_url)){
+  for(const t of targets){
+    taskAcc.set(t.key,{cost:0,pay:0,hasData:false,daily:{},byUrl:{},videoIds:[]});
+    for(const url of parseTaskUrls(t.task_url)){
       const m=url.match(/video-detail\/(\d+)/);
-      if(m)jobs.push({task,videoId:parseInt(m[1])});
+      if(m)jobs.push({target:t,videoId:parseInt(m[1])});
     }
   }
   let ptr=0;
   async function worker(){
     while(ptr<jobs.length){
-      const {task,videoId}=jobs[ptr++];
+      const {target,videoId}=jobs[ptr++];
       try{
-        const fetcher=task.task_kind==='成片'?fetchVideoStatCostZP:fetchVideoStatCost;
+        const fetcher=target.task_kind==='成片'?fetchVideoStatCostZP:fetchVideoStatCost;
         const r=await fetcher(videoId);
-        const a=taskAcc.get(task.id);
+        const a=taskAcc.get(target.key);
         a.cost+=r.statCost;a.pay+=r.payOrderAmount;a.hasData=true;
+        a.videoIds.push(r.vid);
         const vid=r.vid;if(!a.byUrl[vid])a.byUrl[vid]={};
         for(const [date,d] of Object.entries(r.daily)){
           if(!a.daily[date])a.daily[date]={cost:0,pay:0};
@@ -3066,13 +3514,25 @@ async function syncAllStatCost(){
   }
   await Promise.all(Array.from({length:Math.min(LIMIT,jobs.length)},()=>worker()));
   let ok=0,fail=0;
-  await Promise.allSettled(targets.map(async task=>{
-    const a=taskAcc.get(task.id);
+  await Promise.allSettled(targets.map(async target=>{
+    const a=taskAcc.get(target.key);
     if(!a?.hasData){fail++;return;}
     try{
       const statDateMap=JSON.stringify({daily:a.daily,byUrl:a.byUrl});
-      await sbRpc('task_update',{p_id:task.id,p_fields:{stat_cost:a.cost,pay_amount:a.pay,stat_date_map:statDateMap}});
-      task.stat_cost=a.cost;task.pay_amount=a.pay;task.stat_date_map=statDateMap;ok++;
+      const covers=a.videoIds.length?(await Promise.all(a.videoIds.map(fetchVideoCover))).filter(Boolean):[];
+      const coverUrl=covers.length?JSON.stringify(covers):null;
+      if(target.kind==='fu'){
+        await sbRpc('task_followup_update_stat',{p_id:target.id,p_stat_cost:a.cost,p_pay_amount:a.pay,p_stat_date_map:statDateMap,p_cover_url:coverUrl});
+        const fu=cachedFollowUps.find(f=>f.id===target.id);
+        if(fu){fu.stat_cost=a.cost;fu.pay_amount=a.pay;fu.stat_date_map=statDateMap;if(coverUrl)fu.cover_url=coverUrl;}
+      } else {
+        const patch={stat_cost:a.cost,pay_amount:a.pay,stat_date_map:statDateMap};
+        if(coverUrl)patch.cover_url=coverUrl;
+        await sbRpc('task_update',{p_id:target.id,p_fields:patch});
+        const task=cachedTasks.find(t=>t.id===target.id);
+        if(task)Object.assign(task,patch);
+      }
+      ok++;
     }catch(e){fail++;}
   }));
   opLog('批量同步','stat','','消耗数据',{ok,failed:fail});
@@ -3639,8 +4099,9 @@ function updateStatusOverview(list){
 
 function renderOverviewPanels(){
   const today=dateKey(new Date());
-  // 渠道过滤：与看板 chip 联动
-  const _chSrc=channelFilter?cachedTasks.filter(t=>(t.channel||'douyin')===channelFilter):cachedTasks;
+  // 渠道过滤：与看板 chip 联动；合并跟单子单一起进入总览统计
+  const _allWithFu=tasksWithFollowUps();
+  const _chSrc=channelFilter?_allWithFu.filter(t=>(t.channel||'douyin')===channelFilter):_allWithFu;
   const done=_chSrc.filter(t=>t.status==='done');
   const overdue=_chSrc.filter(t=>t.status!=='done'&&t.due_date&&t.due_date<today);
   const inprogressStale=_chSrc.filter(t=>{
@@ -3666,7 +4127,9 @@ function renderOverviewPanels(){
     </div>`).join('');
   }
 
-  const doneSorted=[...done].sort((a,b)=>new Date(b.completed_at||b.updated_at||b.created_at||0)-new Date(a.completed_at||a.updated_at||a.created_at||0));
+  // 跟单 done 子单已经在 _chSrc 里（tasksWithFollowUps），给跟单条目加 [跟单] 前缀方便区分
+  const doneSorted=[...done].sort((a,b)=>new Date(b.completed_at||b.updated_at||b.created_at||0)-new Date(a.completed_at||a.updated_at||a.created_at||0))
+    .map(t=>t._isFollowUp?{...t,name:'[跟单] '+t.name+' · '+t.product}:t);
   const recentBox=document.getElementById('overview-recent-list');
   if(recentBox){
     if(!doneSorted.length){
@@ -3675,7 +4138,11 @@ function renderOverviewPanels(){
       recentBox.innerHTML=doneSorted.slice(0,5).map(t=>{
         const urls=parseTaskUrls(t.task_url);
         const url=urls[0]||'';
-        const thumb=t.attachment_type==='image'&&t.attachment_url?`<img class="ov-recent-thumb" src="${esc(t.attachment_url)}" alt="">`:`<div class="ov-recent-thumb"></div>`;
+        let thumb;
+        if(t.attachment_type==='image'&&t.attachment_url)thumb=`<img class="ov-recent-thumb" src="${esc(t.attachment_url)}" alt="">`;
+        else if(t.attachment_type==='video'&&t.attachment_url)thumb=`<div class="ov-recent-thumb ov-thumb-video"><video src="${esc(t.attachment_url)}" preload="metadata" muted playsinline></video></div>`;
+        else if((t.notes||'').trim())thumb=`<div class="ov-recent-thumb ov-thumb-notes">${esc(t.notes.trim())}</div>`;
+        else thumb=`<div class="ov-recent-thumb"></div>`;
         return `<div class="ov-recent ${OVERVIEW_ARCHIVE_COVER_ENABLED?'':'cover-off'}">
           ${OVERVIEW_ARCHIVE_COVER_ENABLED?thumb:''}
           <div><h4>${esc(taskBoardTitle(t))}</h4><p>平台：${esc(PF[t.platform]||t.platform||'未填写')}<br>上传人：${esc(t.assignee?.display_name||'未分配')}</p>${url?`<a href="${esc(url)}" target="_blank" rel="noopener">${esc(url)}</a>`:''}</div>
@@ -3693,7 +4160,11 @@ function renderOverviewPanels(){
       body.innerHTML=doneSorted.slice(0,8).map(t=>{
         const urls=parseTaskUrls(t.task_url);
         const url=urls[0]||'';
-        const thumb=t.attachment_type==='image'&&t.attachment_url?`<img class="ov-archive-thumb" src="${esc(t.attachment_url)}" alt="">`:`<span class="ov-archive-thumb"></span>`;
+        let thumb;
+        if(t.attachment_type==='image'&&t.attachment_url)thumb=`<img class="ov-archive-thumb" src="${esc(t.attachment_url)}" alt="">`;
+        else if(t.attachment_type==='video'&&t.attachment_url)thumb=`<span class="ov-archive-thumb ov-thumb-video"><video src="${esc(t.attachment_url)}" preload="metadata" muted playsinline></video></span>`;
+        else if((t.notes||'').trim())thumb=`<span class="ov-archive-thumb ov-thumb-notes">${esc(t.notes.trim().slice(0,12))}</span>`;
+        else thumb=`<span class="ov-archive-thumb"></span>`;
         const creditCost=taskCreditCostFromLogs(t);
         return `<tr>
           <td class="${OVERVIEW_ARCHIVE_COVER_ENABLED?'':'ov-cover-disabled'}">${OVERVIEW_ARCHIVE_COVER_ENABLED?thumb:''}</td>
@@ -3717,8 +4188,8 @@ function renderOverviewPanels(){
 
 function updateMemberCostTable(){
   const mcf=chartDateFilters.memberCost;
-  // 按截止日期过滤（与看板一致），统计完成任务
-  const done=filterTasksBase(cachedTasks).filter(t=>
+  // 按截止日期过滤（与看板一致），统计完成任务（含跟单子单）
+  const done=filterTasksBase(tasksWithFollowUps()).filter(t=>
     t.status==='done'&&dueDateMatches(t.due_date,mcf.range,mcf.start,mcf.end)
   );
   const byMember={};
@@ -3841,7 +4312,7 @@ function trendBucketKey(dateStr,dim){
 function trendBucketLabel(key,dim){return dim==='month'?key.slice(2):key.slice(5);}
 function buildTrendData(){
   const dim=trendDim,costByDay={},madeByDay={},madeZp={},madeSc={};
-  cachedTasks.filter(t=>(!adminKindFilter||t.task_kind===adminKindFilter)&&(!channelFilter||(t.channel||'douyin')===channelFilter)).forEach(t=>{
+  tasksWithFollowUps().filter(t=>(!adminKindFilter||t.task_kind===adminKindFilter)&&(!channelFilter||(t.channel||'douyin')===channelFilter)).forEach(t=>{
     if(t.status!=='done')return;
     if(t.due_date){
       const k=t.due_date.slice(0,10);
@@ -3985,7 +4456,7 @@ function selectScorePeriod(period){
 }
 function renderScoreTable(){
   const rules=getScoreRules();
-  const done=cachedTasks.filter(t=>t.status==='done'&&(!adminKindFilter||t.task_kind===adminKindFilter)&&(!channelFilter||(t.channel||'douyin')===channelFilter));
+  const done=tasksWithFollowUps().filter(t=>t.status==='done'&&(!adminKindFilter||t.task_kind===adminKindFilter)&&(!channelFilter||(t.channel||'douyin')===channelFilter));
   const map={};
   done.forEach(t=>{
     const rawDate=t.due_date||t.created_at||'';
@@ -4141,8 +4612,102 @@ function updateChartThemes(){
 // §24 ABILITY  —  能力画像
 // ════════════════════════════════════════════════════════════════
 function healthRate(d){return d&&d.total>0?(d.green/d.total*100):0;}
+// 所有非 cancelled 的跟单子单 → task-like 顶层对象，用于 KPI / charts / 总览统计
+// 与 followUpPendingToVirtualTask（仅 parent done 时用于 kanban）区分：这个 helper 含全部状态/全部 parent
+function tasksWithFollowUps(){
+  const fuTasks=[];
+  cachedFollowUps.forEach(f=>{
+    if(f.status==='cancelled')return;
+    const parent=cachedTasks.find(t=>t.id===f.parent_task_id);
+    if(!parent)return;
+    const orderer=cachedUsers.find(u=>u.id===f.orderer_id);
+    fuTasks.push({
+      ...parent,
+      id:'fu-'+f.id,
+      _fuId:f.id,
+      _isFollowUp:true,
+      _parentId:parent.id,
+      product:f.product,
+      notes:f.notes||parent.notes,
+      task_url:f.task_url,
+      stat_cost:f.stat_cost,
+      pay_amount:f.pay_amount,
+      stat_date_map:f.stat_date_map,
+      credit_cost:f.credit_cost||0,
+      quantity:1,
+      completed_at:f.done_at,
+      created_at:f.created_at,
+      due_date:f.due_date,
+      status:f.status,
+      cover_url:f.cover_url,
+      orderer:orderer?.display_name||parent.orderer,
+    });
+  });
+  return [...cachedTasks,...fuTasks];
+}
+
+// 把 pending 跟单子单（parent 已完成时）转成虚拟任务，用于在 kanban 显示
+// id 用 'fu-<followup_id>' 形式；点击时识别并跳转到 parent 详情
+function followUpPendingToVirtualTask(f){
+  if(f.status!=='pending')return null;
+  const parent=cachedTasks.find(t=>t.id===f.parent_task_id);
+  if(!parent||parent.status!=='done')return null;
+  const orderer=cachedUsers.find(u=>u.id===f.orderer_id);
+  return {
+    ...parent,
+    id:'fu-'+f.id,
+    _fuId:f.id,
+    _parentId:parent.id,
+    _isFollowUpVirtual:true,
+    name:'[跟单] '+parent.name+' · '+f.product,
+    product:f.product,
+    notes:f.notes||parent.notes,
+    task_url:null,
+    stat_cost:null,
+    pay_amount:null,
+    stat_date_map:null,
+    credit_cost:0,
+    quantity:1,
+    completed_at:null,
+    created_at:f.created_at,
+    due_date:f.due_date,
+    status:'pending',
+    orderer:orderer?.display_name||parent.orderer,
+  };
+}
+
+// 把 done 状态的跟单子单转成 task-like 虚拟对象，用于合流到能力画像 / 总览
+function followUpToVirtualTask(f){
+  const parent=cachedTasks.find(t=>t.id===f.parent_task_id);
+  if(!parent||!parent.assignee)return null;
+  return {
+    ...parent,
+    id:'fu-'+f.id,
+    product:f.product,
+    notes:f.notes||parent.notes,
+    task_url:f.task_url,
+    stat_cost:f.stat_cost,
+    pay_amount:f.pay_amount,
+    stat_date_map:f.stat_date_map,
+    credit_cost:f.credit_cost||0,
+    quantity:1,
+    completed_at:f.done_at,
+    created_at:f.created_at,
+    due_date:f.due_date,
+    status:'done',
+    cover_url:f.cover_url,
+    _isFollowUp:true,
+    _parentId:parent.id,
+  };
+}
 function buildAbilityData(){
   let done=cachedTasks.filter(t=>t.status==='done'&&t.assignee&&(!adminKindFilter||t.task_kind===adminKindFilter)&&(!channelFilter||(t.channel||'douyin')===channelFilter));
+  // 合流：done 跟单子单按虚拟任务计入制作工作量 / ROI
+  const fuVirtual=cachedFollowUps
+    .filter(f=>f.status==='done')
+    .map(followUpToVirtualTask)
+    .filter(t=>t&&(!adminKindFilter||t.task_kind===adminKindFilter)&&(!channelFilter||(t.channel||'douyin')===channelFilter));
+  done=[...done,...fuVirtual];
   if(abTimeDim!=='all'&&abTimePeriod){
     done=done.filter(t=>{
       const ds=(t.due_date||t.created_at||'').slice(0,10)||'2000-01-01';
