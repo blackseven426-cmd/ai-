@@ -59,6 +59,13 @@ function filterTasks(){
 function debounce(fn,ms){let t;return(...a)=>{clearTimeout(t);t=setTimeout(()=>fn(...a),ms);};}
 const filterTasksDebounced=debounce(filterTasks,150);
 function handleTaskClick(id){
+  // 虚拟跟单卡片：跳转到 parent 详情（制作在原单详情的"跟单产出"区填链接）
+  if(typeof id==='string'&&id.startsWith('fu-')){
+    const fuId=parseInt(id.slice(3));
+    const fu=cachedFollowUps.find(f=>f.id===fuId);
+    if(fu)openTaskDetail(fu.parent_task_id);
+    return;
+  }
   if(_batchMode){toggleTaskSelection(id);return;}
   if(_clickTimer){
     clearTimeout(_clickTimer);_clickTimer=null;
@@ -165,14 +172,14 @@ const CHART_DATE_FIELD={difficulty:'due_date'};
 function chartTaskList(key){
   const f=chartDateFilters[key]||{range:'all',start:'',end:''};
   const field=CHART_DATE_FIELD[key]||'created_at';
-  let list=cachedTasks.filter(t=>chartDateMatches(fmtExportDate(t[field]),f.range,f.start,f.end));
+  let list=tasksWithFollowUps().filter(t=>chartDateMatches(fmtExportDate(t[field]),f.range,f.start,f.end));
   if(adminKindFilter)list=list.filter(t=>t.task_kind===adminKindFilter);
   if(channelFilter)list=list.filter(t=>(t.channel||'douyin')===channelFilter);
   return list;
 }
 function workloadTaskList(){
   const f=chartDateFilters['workload']||{range:'all',start:'',end:''};
-  let list=cachedTasks.filter(t=>t.status==='done'&&chartDateMatches(fmtExportDate(t.due_date),f.range,f.start,f.end));
+  let list=tasksWithFollowUps().filter(t=>t.status==='done'&&chartDateMatches(fmtExportDate(t.due_date),f.range,f.start,f.end));
   if(adminKindFilter)list=list.filter(t=>t.task_kind===adminKindFilter);
   if(channelFilter)list=list.filter(t=>(t.channel||'douyin')===channelFilter);
   return list;
@@ -231,11 +238,45 @@ function taskMatchesBoardStatus(t,status){
   if(status==='readyto')return t.status==='pending'&&!!t.assignee;
   return t.status===status;
 }
+function parseCoverUrls(raw){
+  if(!raw)return [];
+  if(Array.isArray(raw))return raw.filter(Boolean);
+  try{const p=JSON.parse(raw);return Array.isArray(p)?p.filter(Boolean):[String(raw)];}catch(e){return [String(raw)];}
+}
+function _coverMediaHtml(url){
+  const isVideo=/\.(mp4|mov|webm|m4v)(\?|$)/i.test(url);
+  return isVideo
+    ?`<video src="${esc(url)}" preload="metadata" muted playsinline></video>`
+    :`<img src="${esc(url)}" alt="" loading="lazy">`;
+}
+function taskCoverHtml(t){
+  // 优先级 1：cover_url（云管家拉的封面 或 制作手填的视频/图片 URL），多链接时多张并排
+  const covers=parseCoverUrls(t.cover_url);
+  if(covers.length){
+    const cls=covers.length>=2?' tk-cover-multi':'';
+    return `<div class="tk-cover${cls}">${covers.slice(0,4).map(_coverMediaHtml).join('')}${covers.length>4?`<span class="tk-cover-more">+${covers.length-4}</span>`:''}</div>`;
+  }
+  // 优先级 2：编导上传的附件
+  const url=t.attachment_url;
+  if(url&&t.attachment_type==='image')return `<div class="tk-cover"><img src="${esc(url)}" alt="" loading="lazy"></div>`;
+  if(url&&t.attachment_type==='video')return `<div class="tk-cover"><video src="${esc(url)}" preload="metadata" muted playsinline></video></div>`;
+  // 优先级 3：备注
+  const notes=(t.notes||'').trim();
+  if(notes)return `<div class="tk-cover tk-cover-notes"><span class="tk-cover-notes-text">${esc(notes)}</span></div>`;
+  // 兜底：占位
+  return `<div class="tk-cover tk-cover-empty"><span class="tk-cover-empty-text">${esc(t.product||t.material_type||'无封面')}</span></div>`;
+}
 function renderTaskRow(t,i){
   const statusCls='ts-'+(t.status==='pending'?(t.assignee?'readyto':'unassigned'):t.status);
   const asgn=t.assignee;
   const _rowUrls=parseTaskUrls(t.task_url);
   const hasUrl=_rowUrls.length>0;
+  const coverHtml=taskCoverHtml(t);
+  const _isVFu=t._isFollowUpVirtual;
+  const fuCount=_isVFu?0:followUpsOf(t.id).length;
+  const fuBadge=_isVFu
+    ?`<span class="tk-fu-badge" title="跟单待制作">跟单</span>`
+    :((fuCount>0&&!_batchMode)?`<span class="tk-fu-badge" title="${fuCount} 条跟单">跟单×${fuCount}</span>`:'');
   // stats: inline single-line for done tasks with cost
   let statsHtml='';
   if(t.status==='done'){
@@ -270,10 +311,14 @@ function renderTaskRow(t,i){
   const dueHtml=t.due_date?`<span class="tk-due">${fmtShortDate(t.due_date)}</span>`:'';
   const _bSel=_batchSelected.has(t.id);
   const _bCls=_bSel?' batch-selected':'';
-  return `<div class="task-card ${statusCls}${_bCls}" onclick="handleTaskClick(${t.id})"${hasUrl?' title="单击详情 / 双击打开链接"':''}>
+  const _canCardFu=currentUser?.role==='editor'&&!_isVFu&&t.status!=='done';
+  const cardFuBtn=_canCardFu?`<button class="tk-fu-btn" onclick="event.stopPropagation();openFollowUpModal(${t.id})" title="+1 跟单">跟单</button>`:'';
+  return `<div class="task-card ${statusCls}${_bCls}${coverHtml?' has-cover':''}" onclick="handleTaskClick(${t.id})"${hasUrl?' title="单击详情 / 双击打开链接"':''}>
     <span class="tk-accent"></span>
     ${_batchMode?`<div class="tk-batch ${_bSel?'on':''}">${_bSel?'✓':''}</div>`:''}
-    <div class="tk-title" title="${esc(taskBoardTitle(t))}">${esc(taskBoardTitle(t))}</div>
+    ${fuBadge}
+    ${coverHtml}
+    <div class="tk-title-row"><div class="tk-title" title="${esc(taskBoardTitle(t))}">${esc(taskBoardTitle(t))}</div>${cardFuBtn}</div>
     ${(chips||inlineText)?`<div class="tk-meta">${chips}${inlineText?`<span class="tk-text">${inlineText}</span>`:''}</div>`:''}
     <div class="tk-foot">
       <div class="tk-foot-l">${asgnHtml}${dueHtml}</div>
@@ -315,7 +360,9 @@ function goTaskPage(page){
   document.getElementById('tab-tasks')?.scrollIntoView({block:'start'});
 }
 function renderTasks(){
-  let list=applyBoardFilters(filterTasksBase(cachedTasks));
+  // 已完成 parent 的 pending 跟单子单，提升成虚拟卡片合入列表（进入"待制作"列）
+  const fuPendingVirtual=cachedFollowUps.map(followUpPendingToVirtualTask).filter(Boolean);
+  let list=applyBoardFilters(filterTasksBase([...cachedTasks,...fuPendingVirtual]));
   if(taskFilter!=='all')list=list.filter(t=>taskMatchesBoardStatus(t,taskFilter));
   const el=document.getElementById('task-list');
   if(!list.length){updateKanbanCostBar([]);el.innerHTML='<div class="empty-state">暂无任务</div>';renderTaskPager(0,0,0);return;}
@@ -570,8 +617,261 @@ async function batchDeleteSelected(){
   showToast(`已删除 ${done} 个任务${fail?'，失败 '+fail+' 条':''}`);
 }
 
+// ════════════════════════════════════════════════════════════════
+// FOLLOW-UP HELPERS  —  跟单数据查询
+// ════════════════════════════════════════════════════════════════
+function followUpsOf(parentId){
+  return cachedFollowUps.filter(f=>f.parent_task_id===parentId&&f.status!=='cancelled');
+}
+function followUpPendingCount(parentId){
+  return cachedFollowUps.filter(f=>f.parent_task_id===parentId&&f.status==='pending').length;
+}
+function followUpOrdererUser(fu){
+  return cachedUsers.find(u=>u.id===fu.orderer_id);
+}
 
 // ════════════════════════════════════════════════════════════════
+// FOLLOW-UP MODAL  —  +1 跟单弹窗
+// ════════════════════════════════════════════════════════════════
+let _fuParentId=null;
+function openFollowUpModal(parentId){
+  const task=cachedTasks.find(t=>t.id===parentId);
+  if(!task)return;
+  if(currentUser?.role!=='editor'){showToast('只有编导可以跟单','var(--red)');return;}
+  if(task.status==='done'){showToast('已完成的任务不能跟单','var(--red)');return;}
+  _fuParentId=parentId;
+  const info=document.getElementById('fu-parent-info');
+  info.innerHTML=`原单：<b style="color:var(--t1)">${esc(task.name)}</b>${task.product?`<br>原产品：${esc(task.product)} · 难度沿用：${esc(DL[task.difficulty]||task.difficulty||'—')}`:''}`;
+  // 产品列表：排除原单产品
+  const list=document.getElementById('fu-product-list');
+  const opts=cachedAccounts.filter(a=>a.name!==task.product);
+  if(!opts.length){
+    list.innerHTML='<div style="font-size:12px;color:var(--t3);padding:8px 0;text-align:center">没有可跟单的产品（仅有原单产品）</div>';
+  }else{
+    list.innerHTML=opts.map(a=>`<label class="fu-prod-row"><input type="checkbox" value="${esc(a.name)}"><span class="fu-prod-name">${esc(a.name)}</span><span class="fu-prod-remain">剩余 ${a.remain??0}</span></label>`).join('');
+  }
+  // 默认截止日期：原单截止后一天，或今天 +3
+  const def=task.due_date||(()=>{const d=new Date();d.setDate(d.getDate()+3);return d.toISOString().slice(0,10);})();
+  document.getElementById('fu-due').value=def;
+  document.getElementById('fu-notes').value='';
+  document.getElementById('fu-err').textContent='';
+  document.getElementById('follow-up-overlay').classList.add('show');
+}
+function closeFollowUpModal(){
+  document.getElementById('follow-up-overlay').classList.remove('show');
+  _fuParentId=null;
+}
+async function submitFollowUp(){
+  const err=document.getElementById('fu-err');
+  err.textContent='';
+  if(!_fuParentId){err.textContent='参数错误';return;}
+  const parent=cachedTasks.find(t=>t.id===_fuParentId);
+  if(!parent){err.textContent='原单已不存在';return;}
+  const products=Array.from(document.querySelectorAll('#fu-product-list input[type="checkbox"]:checked')).map(b=>b.value);
+  if(!products.length){err.textContent='至少选一个产品';return;}
+  const due=document.getElementById('fu-due').value;
+  if(!due){err.textContent='请填截止日期';return;}
+  const notes=document.getElementById('fu-notes').value.trim()||null;
+  if(parent.due_date&&due<parent.due_date){
+    if(!confirm('跟单截止早于原单截止，确认提交？'))return;
+  }
+  try{
+    setLoad(true);
+    const ids=await sbRpc('task_followup_create',{
+      p_parent_id:_fuParentId,
+      p_orderer_id:currentUser.id,
+      p_products:products,
+      p_due_date:due,
+      p_notes:notes,
+      p_credit_cost:0,
+    });
+    // 重新拉跟单列表
+    const fresh=await sbRpc('task_followup_list_all',{});
+    cachedFollowUps=Array.isArray(fresh)?fresh:cachedFollowUps;
+    // 通知：原单 assignee + 原单 orderer
+    const prodLabel=products.join('、');
+    if(parent.assignee_id)await sendNotif(parent.assignee_id,'有人跟单了你正在做的任务',`${currentUser.display_name} 跟单了《${parent.name}》：${prodLabel}`,parent.id);
+    const ordererUser=cachedUsers.find(u=>u.display_name===parent.orderer);
+    if(ordererUser)await sendNotif(ordererUser.id,'你的任务被跟单',`${currentUser.display_name} 跟单了《${parent.name}》：${prodLabel}`,parent.id);
+    opLog('+1 跟单','task',String(_fuParentId),parent.name,{products,due,count:ids?.length||products.length});
+    closeFollowUpModal();
+    showToast(`已跟单 ${products.length} 个产品`);
+    // 刷新详情视图 + 列表角标
+    _renderTaskDetailView(parent);
+    renderTasks();
+  }catch(e){
+    err.textContent='跟单失败：'+(e?.message||'未知错误');
+  }finally{setLoad(false);}
+}
+
+// ════════════════════════════════════════════════════════════════
+// FOLLOW-UP RENDER  —  跟单产出区块（详情弹窗下半部）
+// ════════════════════════════════════════════════════════════════
+function _renderFollowUpsSection(task){
+  const fus=followUpsOf(task.id);
+  if(!fus.length)return '';
+  const isAssignee=currentUser?.id===task.assignee_id;
+  const isAdmin=currentUser?.role==='admin';
+  const rows=fus.map(fu=>{
+    const orderer=followUpOrdererUser(fu);
+    const ordererHtml=orderer
+      ?`<span class="fu-orderer"><span class="fu-orderer-dot" style="background:${esc(orderer.color||'#7A8599')}"></span>${esc(orderer.display_name)}</span>`
+      :`<span class="fu-orderer">编导 #${fu.orderer_id}</span>`;
+    const isDone=fu.status==='done';
+    const statusCls=isDone?'fu-status-done':'fu-status-pending';
+    const statusLabel=isDone?'已交付':'待制作';
+    const isMineEditor=currentUser?.id===fu.orderer_id;
+    const dueWarn=task.due_date&&fu.due_date&&fu.due_date<task.due_date?'style="color:var(--orange);font-weight:700"':'';
+    const noteHtml=fu.notes?`<div class="fu-notes">${esc(fu.notes)}</div>`:'';
+
+    let action='';
+    if(isDone&&fu.task_url){
+      const urls=parseTaskUrls(fu.task_url);
+      const cost=fu.stat_cost!=null?Number(fu.stat_cost):null;
+      const pay=fu.pay_amount!=null?Number(fu.pay_amount):null;
+      const roi=cost&&cost>0?(pay/cost).toFixed(2):null;
+      const statsHtml=cost!=null?`<span class="fu-stat">消耗 <b>¥${cost.toLocaleString()}</b></span><span class="fu-stat">成交 <b>¥${(pay||0).toLocaleString()}</b></span><span class="fu-stat fu-stat-roi${roi!=null&&roi<1?' warn':''}">ROI <b>${roi??'—'}</b></span>`:'';
+      action=`<div class="fu-action">
+        <a href="${esc(urls[0])}" target="_blank" rel="noopener" class="fu-link">${esc(urls[0].length>40?urls[0].slice(0,40)+'…':urls[0])}</a>
+        ${urls.length>1?`<span class="fu-link-more">+${urls.length-1}</span>`:''}
+        ${statsHtml}
+        <button class="fu-btn-sync" onclick="syncStatCost('fu-${fu.id}')" title="同步云管家消耗/成交">同步</button>
+        <button class="fu-btn-cover" onclick="editFollowUpCover(${fu.id})" title="手填封面 URL">封面</button>
+      </div>`;
+    } else if(!isDone){
+      const canDeliver=isAssignee||isAdmin;
+      const canCancel=isMineEditor||isAdmin;
+      if(canDeliver||canCancel){
+        const acct=cachedAccounts.find(a=>a.name===fu.product);
+        const remainHint=acct?`剩余 ${acct.remain??0}`:'⚠ 未找到积分账户';
+        action=`<div class="fu-action">
+          ${canDeliver?`<input class="fi fu-url-input" id="fu-url-${fu.id}" placeholder="粘贴成片链接（多条用换行）" type="text">
+            <input class="fi fu-pts-input" id="fu-pts-${fu.id}" type="number" min="1" placeholder="积分" title="${esc(remainHint)}">
+            <button class="fu-btn-done" onclick="completeFollowUp(${fu.id})">交付</button>`:''}
+          ${canCancel?`<button class="fu-btn-cancel" onclick="cancelFollowUp(${fu.id})" title="撤销跟单">×</button>`:''}
+        </div>`;
+      }
+    }
+
+    return `<div class="fu-row ${statusCls}">
+      <div class="fu-row-head">
+        <span class="fu-product">${esc(fu.product)}</span>
+        ${ordererHtml}
+        <span class="fu-due" ${dueWarn}>截止 ${esc(fu.due_date)}</span>
+        <span class="fu-status ${statusCls}">${statusLabel}</span>
+      </div>
+      ${noteHtml}
+      ${action}
+    </div>`;
+  }).join('');
+  return `<div class="td-section">
+    <div class="td-section-title">跟单产出 <span style="color:var(--t3);font-weight:600;font-size:11px;margin-left:6px">${fus.length} 条</span></div>
+    <div class="fu-list">${rows}</div>
+  </div>`;
+}
+
+async function editTaskCover(taskId){
+  const t=cachedTasks.find(t=>t.id===taskId);
+  if(!t)return;
+  const cur=parseCoverUrls(t.cover_url);
+  const def=cur.join('\n');
+  const input=prompt('粘贴封面 URL（图片或 mp4 视频，多条用换行分隔）：',def);
+  if(input===null)return;
+  const urls=input.split(/\r?\n/).map(s=>s.trim()).filter(Boolean);
+  const cover_url=urls.length?(urls.length===1?urls[0]:JSON.stringify(urls)):null;
+  try{
+    await sbRpc('task_update',{p_id:taskId,p_fields:{cover_url}});
+    t.cover_url=cover_url;
+    _renderTaskDetailView(t);renderTasks();
+    showToast('封面已更新');
+  }catch(e){showToast('保存失败：'+(e?.message||''),'var(--red)');}
+}
+async function editFollowUpCover(fuId){
+  const fu=cachedFollowUps.find(f=>f.id===fuId);
+  if(!fu)return;
+  const cur=parseCoverUrls(fu.cover_url);
+  const def=cur.join('\n');
+  const input=prompt('粘贴跟单封面 URL（图片或 mp4 视频，多条用换行分隔）：',def);
+  if(input===null)return;
+  const urls=input.split(/\r?\n/).map(s=>s.trim()).filter(Boolean);
+  const cover_url=urls.length?(urls.length===1?urls[0]:JSON.stringify(urls)):null;
+  try{
+    await sbRpc('task_followup_update_stat',{
+      p_id:fuId,
+      p_stat_cost:fu.stat_cost,
+      p_pay_amount:fu.pay_amount,
+      p_stat_date_map:fu.stat_date_map,
+      p_cover_url:cover_url,
+    });
+    fu.cover_url=cover_url;
+    const parent=cachedTasks.find(t=>t.id===fu.parent_task_id);
+    if(parent)_renderTaskDetailView(parent);
+    renderTasks();
+    showToast('封面已更新');
+  }catch(e){showToast('保存失败：'+(e?.message||''),'var(--red)');}
+}
+
+async function completeFollowUp(id){
+  const fu=cachedFollowUps.find(f=>f.id===id);
+  if(!fu)return;
+  const urlEl=document.getElementById('fu-url-'+id);
+  const ptsEl=document.getElementById('fu-pts-'+id);
+  const url=(urlEl?.value||'').trim();
+  const pts=parseInt(ptsEl?.value||'0');
+  if(!url){showToast('请填成片链接','var(--red)');urlEl?.focus();return;}
+  if(!pts||pts<1){showToast('请填积分消耗','var(--red)');ptsEl?.focus();return;}
+  const acct=cachedAccounts.find(a=>a.name===fu.product);
+  if(!acct){showToast(`未找到产品「${fu.product}」的积分账户`,'var(--red)');return;}
+  if(pts>acct.remain){
+    if(!confirm(`扣减 ${pts} 分将让账户「${fu.product}」剩余 ${acct.remain-pts}（透支 ${pts-acct.remain}），继续？`))return;
+  }
+  const parent=cachedTasks.find(t=>t.id===fu.parent_task_id);
+  const orderer=followUpOrdererUser(fu);
+  try{
+    setLoad(true);
+    // 1. 扣积分账户
+    const newRemain=acct.remain-pts;
+    await sbRpc('account_upsert',{p_id:acct.id,p_remain:newRemain});
+    acct.remain=newRemain;
+    // 2. 写积分日志
+    const note=`[跟单] ${parent?.name||''} / ${orderer?.display_name||''} / ${fu.product}`;
+    const logRet=await sbRpc('log_create',{p_name:acct.name,p_type:'扣除',p_delta:pts,p_remain:newRemain,p_note:note,p_team_id:acct.team_id});
+    if(logRet)cachedLogs.unshift(logRet);
+    // 3. 标记跟单 done + 写 credit_cost
+    const updated=await sbRpc('task_followup_complete',{p_id:id,p_task_url:url,p_credit_cost:pts});
+    Object.assign(fu,updated);
+    // 4. 通知跟单 orderer
+    if(fu.orderer_id&&parent)await sendNotif(fu.orderer_id,'你的跟单已交付',`制作完成了《${parent.name}》的跟单产品「${fu.product}」，扣 ${pts} 积分`,parent.id);
+    opLog('交付跟单','task_followup',String(id),fu.product,{url,pts});
+    if(parent)_renderTaskDetailView(parent);
+    renderTasks();
+    showToast(`已交付，扣 ${pts} 分`);
+  }catch(e){
+    showToast('交付失败：'+(e?.message||''),'var(--red)');
+  }finally{setLoad(false);}
+}
+
+async function cancelFollowUp(id){
+  const fu=cachedFollowUps.find(f=>f.id===id);
+  if(!fu)return;
+  if(!confirm(`撤销跟单「${fu.product}」？`))return;
+  try{
+    setLoad(true);
+    await sbRpc('task_followup_cancel',{p_id:id});
+    fu.status='cancelled';
+    const parent=cachedTasks.find(t=>t.id===fu.parent_task_id);
+    if(parent?.assignee_id)await sendNotif(parent.assignee_id,'跟单已撤销',`${currentUser?.display_name||'编导'} 撤销了《${parent.name}》的跟单产品「${fu.product}」`,parent.id);
+    opLog('撤销跟单','task_followup',String(id),fu.product,{});
+    if(parent)_renderTaskDetailView(parent);
+    renderTasks();
+    showToast('已撤销');
+  }catch(e){
+    showToast('撤销失败：'+(e?.message||''),'var(--red)');
+  }finally{setLoad(false);}
+}
+
+// ════════════════════════════════════════════════════════════════
+
 // §12 NEW TASK  —  新建任务表单
 // ════════════════════════════════════════════════════════════════
 function openNewTask(){
@@ -897,3 +1197,4 @@ async function doCsvImport(){
   setTimeout(()=>{prog.style.display='none';prog.style.background='';},3000);
 }
 
+// ════════════════════════════════════════════════════════════════

@@ -49,7 +49,7 @@ function selectScorePeriod(period){
 }
 function renderScoreTable(){
   const rules=getScoreRules();
-  const done=cachedTasks.filter(t=>t.status==='done'&&(!adminKindFilter||t.task_kind===adminKindFilter)&&(!channelFilter||(t.channel||'douyin')===channelFilter));
+  const done=tasksWithFollowUps().filter(t=>t.status==='done'&&(!adminKindFilter||t.task_kind===adminKindFilter)&&(!channelFilter||(t.channel||'douyin')===channelFilter));
   const map={};
   done.forEach(t=>{
     const rawDate=t.due_date||t.created_at||'';
@@ -205,8 +205,102 @@ function updateChartThemes(){
 // §24 ABILITY  —  能力画像
 // ════════════════════════════════════════════════════════════════
 function healthRate(d){return d&&d.total>0?(d.green/d.total*100):0;}
+// 所有非 cancelled 的跟单子单 → task-like 顶层对象，用于 KPI / charts / 总览统计
+// 与 followUpPendingToVirtualTask（仅 parent done 时用于 kanban）区分：这个 helper 含全部状态/全部 parent
+function tasksWithFollowUps(){
+  const fuTasks=[];
+  cachedFollowUps.forEach(f=>{
+    if(f.status==='cancelled')return;
+    const parent=cachedTasks.find(t=>t.id===f.parent_task_id);
+    if(!parent)return;
+    const orderer=cachedUsers.find(u=>u.id===f.orderer_id);
+    fuTasks.push({
+      ...parent,
+      id:'fu-'+f.id,
+      _fuId:f.id,
+      _isFollowUp:true,
+      _parentId:parent.id,
+      product:f.product,
+      notes:f.notes||parent.notes,
+      task_url:f.task_url,
+      stat_cost:f.stat_cost,
+      pay_amount:f.pay_amount,
+      stat_date_map:f.stat_date_map,
+      credit_cost:f.credit_cost||0,
+      quantity:1,
+      completed_at:f.done_at,
+      created_at:f.created_at,
+      due_date:f.due_date,
+      status:f.status,
+      cover_url:f.cover_url,
+      orderer:orderer?.display_name||parent.orderer,
+    });
+  });
+  return [...cachedTasks,...fuTasks];
+}
+
+// 把 pending 跟单子单（parent 已完成时）转成虚拟任务，用于在 kanban 显示
+// id 用 'fu-<followup_id>' 形式；点击时识别并跳转到 parent 详情
+function followUpPendingToVirtualTask(f){
+  if(f.status!=='pending')return null;
+  const parent=cachedTasks.find(t=>t.id===f.parent_task_id);
+  if(!parent||parent.status!=='done')return null;
+  const orderer=cachedUsers.find(u=>u.id===f.orderer_id);
+  return {
+    ...parent,
+    id:'fu-'+f.id,
+    _fuId:f.id,
+    _parentId:parent.id,
+    _isFollowUpVirtual:true,
+    name:'[跟单] '+parent.name+' · '+f.product,
+    product:f.product,
+    notes:f.notes||parent.notes,
+    task_url:null,
+    stat_cost:null,
+    pay_amount:null,
+    stat_date_map:null,
+    credit_cost:0,
+    quantity:1,
+    completed_at:null,
+    created_at:f.created_at,
+    due_date:f.due_date,
+    status:'pending',
+    orderer:orderer?.display_name||parent.orderer,
+  };
+}
+
+// 把 done 状态的跟单子单转成 task-like 虚拟对象，用于合流到能力画像 / 总览
+function followUpToVirtualTask(f){
+  const parent=cachedTasks.find(t=>t.id===f.parent_task_id);
+  if(!parent||!parent.assignee)return null;
+  return {
+    ...parent,
+    id:'fu-'+f.id,
+    product:f.product,
+    notes:f.notes||parent.notes,
+    task_url:f.task_url,
+    stat_cost:f.stat_cost,
+    pay_amount:f.pay_amount,
+    stat_date_map:f.stat_date_map,
+    credit_cost:f.credit_cost||0,
+    quantity:1,
+    completed_at:f.done_at,
+    created_at:f.created_at,
+    due_date:f.due_date,
+    status:'done',
+    cover_url:f.cover_url,
+    _isFollowUp:true,
+    _parentId:parent.id,
+  };
+}
 function buildAbilityData(){
   let done=cachedTasks.filter(t=>t.status==='done'&&t.assignee&&(!adminKindFilter||t.task_kind===adminKindFilter)&&(!channelFilter||(t.channel||'douyin')===channelFilter));
+  // 合流：done 跟单子单按虚拟任务计入制作工作量 / ROI
+  const fuVirtual=cachedFollowUps
+    .filter(f=>f.status==='done')
+    .map(followUpToVirtualTask)
+    .filter(t=>t&&(!adminKindFilter||t.task_kind===adminKindFilter)&&(!channelFilter||(t.channel||'douyin')===channelFilter));
+  done=[...done,...fuVirtual];
   if(abTimeDim!=='all'&&abTimePeriod){
     done=done.filter(t=>{
       const ds=(t.due_date||t.created_at||'').slice(0,10)||'2000-01-01';

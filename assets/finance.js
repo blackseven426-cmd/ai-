@@ -1,4 +1,3 @@
-// ════════════════════════════════════════════════════════════════
 // §14  EXPORT  —  任务报表导出
 // ════════════════════════════════════════════════════════════════
 async function exportReportCsv(){
@@ -26,7 +25,32 @@ async function exportReportCsv(){
       '',
       t.credit_cost||0,
     ]);
-    const csv='﻿'+[header,...rows].map(row=>row.map(csvCell).join(',')).join('\r\n');
+    // 跟单子单作为独立行（沿用原单 task_kind/material_type/difficulty）
+    const fuRows=cachedFollowUps.filter(f=>f.status!=='cancelled').map(f=>{
+      const parent=cachedTasks.find(t=>t.id===f.parent_task_id);
+      const orderer=followUpOrdererUser(f);
+      const assignee=parent?.assignee;
+      return [
+        fmtExportDate(f.created_at),
+        fmtExportDate(f.due_date),
+        orderer?.display_name||'',
+        parent?.task_kind||'',
+        parent?.material_type||'',
+        f.product||'',
+        1,
+        '[跟单] '+(f.notes||parent?.notes||''),
+        f.status==='done'?'已完成':'制作中',
+        parent?.difficulty||'',
+        assignee?.display_name||'',
+        f.status==='done'?1:0,
+        f.status==='done'?'已完成':'制作中',
+        parent?.name||'',
+        f.status==='done'?'已上传云管家':'',
+        '',
+        f.credit_cost||0,
+      ];
+    });
+    const csv='﻿'+[header,...rows,...fuRows].map(row=>row.map(csvCell).join(',')).join('\r\n');
     const blob=new Blob([csv],{type:'text/csv;charset=utf-8'});
     const url=URL.createObjectURL(blob);
     const a=document.createElement('a');
@@ -80,7 +104,7 @@ function setYgjToken(){
   else{localStorage.removeItem('ygj-token');alert('Token 已清除');}
 }
 function updateCostCard(){
-  const synced=filterTasksBase(cachedTasks).filter(t=>t.status==='done'&&t.stat_cost!=null);
+  const synced=filterTasksBase(tasksWithFollowUps()).filter(t=>t.status==='done'&&t.stat_cost!=null);
   let totalCost=0,totalPay=0;
   synced.forEach(t=>{const rs=getTaskStatForRange(t);totalCost+=rs.cost;totalPay+=rs.pay;});
   const roi=totalCost>0?(totalPay/totalCost).toFixed(2):null;
@@ -182,51 +206,105 @@ async function fetchVideoStatCostZP(videoId){
   }
   return{statCost:sum.statCost,payOrderAmount:totalPay,daily,vid:String(videoId)};
 }
+// 拉 /api/video/detail 拿封面 URL（成片和素材同接口）
+async function fetchVideoCover(videoId){
+  const token=localStorage.getItem('ygj-token');
+  if(!token)return null;
+  try{
+    const body=new URLSearchParams({isZyb:'',id:String(videoId),isPubArea:'0'});
+    const res=await fetch('https://ygj-api.chicmax.net/api/video/detail',{
+      method:'POST',
+      credentials:'include',
+      headers:{'Content-Type':'application/x-www-form-urlencoded','token':token},
+      body:body.toString(),
+    });
+    if(!res.ok){console.warn('[cover] HTTP',res.status);return null;}
+    const data=await res.json();
+    if(!data?.success){console.warn('[cover] not success',data);return null;}
+    return data?.data?.coverUrl||data?.data?.videoUrl||null;
+  }catch(e){console.warn('[cover] err',e);return null;}
+}
+
+// 抽取：根据 URL 列表 + task_kind 决定 fetcher，并合算到一个 {cost,pay,daily,byUrl,coverUrl} 结构
+async function _aggregateStatFromUrls(urls,taskKind){
+  const fetcher=taskKind==='成片'?fetchVideoStatCostZP:fetchVideoStatCost;
+  const settled=await Promise.allSettled(
+    urls.map(url=>{
+      const match=url.match(/video-detail\/(\d+)/);
+      return match?fetcher(parseInt(match[1])):Promise.reject('skip');
+    })
+  );
+  let totalCost=0,totalPay=0,anyData=false;
+  const daily={},byUrl={};
+  const failReasons=[];
+  const videoIds=[];
+  for(const r of settled){
+    if(r.status==='fulfilled'){
+      totalCost+=r.value.statCost;totalPay+=r.value.payOrderAmount;anyData=true;
+      const vid=r.value.vid;
+      videoIds.push(vid);
+      if(!byUrl[vid])byUrl[vid]={};
+      for(const [date,d] of Object.entries(r.value.daily)){
+        if(!daily[date])daily[date]={cost:0,pay:0};
+        daily[date].cost+=d.cost;daily[date].pay+=d.pay;
+        if(!byUrl[vid][date])byUrl[vid][date]={cost:0,pay:0};
+        byUrl[vid][date].cost+=d.cost;byUrl[vid][date].pay+=d.pay;
+      }
+    } else {
+      failReasons.push(String(r.reason?.message||r.reason));
+    }
+  }
+  // 多链接：每个 videoId 都拉封面，按顺序排列
+  const covers=videoIds.length?(await Promise.all(videoIds.map(fetchVideoCover))).filter(Boolean):[];
+  const coverUrl=covers.length?JSON.stringify(covers):null;
+  return {anyData,totalCost,totalPay,daily,byUrl,coverUrl,failReasons};
+}
+
 async function syncStatCost(taskId){
-  const task=cachedTasks.find(t=>t.id===taskId);
-  const urls=parseTaskUrls(task?.task_url);
+  // 跟单子单：taskId 形如 'fu-123'
+  const isFu=typeof taskId==='string'&&taskId.startsWith('fu-');
+  let fu=null,parent=null,task=null,urls=[],taskKind='';
+  if(isFu){
+    const fuId=parseInt(taskId.slice(3));
+    fu=cachedFollowUps.find(f=>f.id===fuId);
+    if(!fu)return;
+    parent=cachedTasks.find(t=>t.id===fu.parent_task_id);
+    urls=parseTaskUrls(fu.task_url);
+    taskKind=parent?.task_kind||'';
+  } else {
+    task=cachedTasks.find(t=>t.id===taskId);
+    urls=parseTaskUrls(task?.task_url);
+    taskKind=task?.task_kind||'';
+  }
   if(!urls.length)return;
   const errEl=document.getElementById('sync-err');
-  const fetcher=task?.task_kind==='成片'?fetchVideoStatCostZP:fetchVideoStatCost;
   setLoad(true);
   try{
-    const settled=await Promise.allSettled(
-      urls.map(url=>{
-        const match=url.match(/video-detail\/(\d+)/);
-        return match?fetcher(parseInt(match[1])):Promise.reject('skip');
-      })
-    );
-    let totalCost=0,totalPay=0,anyData=false;
-    const daily={},byUrl={};
-    for(const r of settled){
-      if(r.status==='fulfilled'){
-        totalCost+=r.value.statCost;totalPay+=r.value.payOrderAmount;anyData=true;
-        const vid=r.value.vid;if(!byUrl[vid])byUrl[vid]={};
-        for(const [date,d] of Object.entries(r.value.daily)){
-          if(!daily[date])daily[date]={cost:0,pay:0};
-          daily[date].cost+=d.cost;daily[date].pay+=d.pay;
-          if(!byUrl[vid][date])byUrl[vid][date]={cost:0,pay:0};
-          byUrl[vid][date].cost+=d.cost;byUrl[vid][date].pay+=d.pay;
-        }
-      }
-    }
-    if(!anyData){
-      const reasons=settled.map(r=>r.status==='rejected'?String(r.reason?.message||r.reason):'skip').join(' | ');
-      throw new Error(reasons||'该素材暂无消耗数据');
-    }
+    const {anyData,totalCost,totalPay,daily,byUrl,coverUrl,failReasons}=await _aggregateStatFromUrls(urls,taskKind);
+    if(!anyData)throw new Error(failReasons.join(' | ')||'该素材暂无消耗数据');
     const statDateMap=JSON.stringify({daily,byUrl});
-    await sbRpc('task_update',{p_id:taskId,p_fields:{stat_cost:totalCost,pay_amount:totalPay,stat_date_map:statDateMap}});
-    task.stat_cost=totalCost;task.pay_amount=totalPay;task.stat_date_map=statDateMap;
-    const rs=getTaskStatForRange(task);
-    const el=document.getElementById('td-stat-cost');if(el)el.textContent=Number(rs.cost).toLocaleString();
-    const pe=document.getElementById('td-pay-amount');if(pe)pe.textContent=Number(rs.pay).toLocaleString();
-    const re=document.getElementById('td-roi');if(re)re.textContent=rs.cost>0?(rs.pay/rs.cost).toFixed(2):'—';
+    if(isFu){
+      await sbRpc('task_followup_update_stat',{p_id:fu.id,p_stat_cost:totalCost,p_pay_amount:totalPay,p_stat_date_map:statDateMap,p_cover_url:coverUrl});
+      fu.stat_cost=totalCost;fu.pay_amount=totalPay;fu.stat_date_map=statDateMap;
+      if(coverUrl)fu.cover_url=coverUrl;
+      if(parent)_renderTaskDetailView(parent);
+    } else {
+      const patch={stat_cost:totalCost,pay_amount:totalPay,stat_date_map:statDateMap};
+      if(coverUrl)patch.cover_url=coverUrl;
+      await sbRpc('task_update',{p_id:taskId,p_fields:patch});
+      Object.assign(task,patch);
+      const rs=getTaskStatForRange(task);
+      const el=document.getElementById('td-stat-cost');if(el)el.textContent=Number(rs.cost).toLocaleString();
+      const pe=document.getElementById('td-pay-amount');if(pe)pe.textContent=Number(rs.pay).toLocaleString();
+      const re=document.getElementById('td-roi');if(re)re.textContent=rs.cost>0?(rs.pay/rs.cost).toFixed(2):'—';
+      if(urls.length>1&&document.getElementById('td-breakdown-rows'))loadUrlBreakdown(task);
+    }
     if(errEl)errEl.textContent='';
-    if(urls.length>1&&document.getElementById('td-breakdown-rows'))loadUrlBreakdown(task);
-    if('Notification' in window&&Notification.permission==='granted')new Notification('同步成功',{body:'任务「'+task.name+'」消耗数据已更新'});
+    if('Notification' in window&&Notification.permission==='granted')new Notification('同步成功',{body:(isFu?'跟单「'+fu.product+'」':'任务「'+task.name+'」')+'消耗数据已更新'});
     refreshCharts();renderTasks();
   }catch(e){
     if(errEl)errEl.innerHTML=e.message==='NO_TOKEN'?'缺少Token &nbsp;<button onclick="setYgjToken()" style="padding:3px 10px;border-radius:6px;border:none;background:var(--blue-bg);color:var(--blue);font-size:11px;font-weight:600;cursor:pointer;font-family:inherit">去设置</button>':e.message;
+    else showToast('同步失败：'+(e?.message||''),'var(--red)');
   }finally{setLoad(false);}
 }
 async function syncAllStatCost(){
@@ -237,28 +315,35 @@ async function syncAllStatCost(){
   }
   const token=localStorage.getItem('ygj-token');
   if(!token){setYgjToken();return;}
-  const targets=cachedTasks.filter(t=>t.status==='done'&&t.task_url);
+  // 原单任务 + 跟单子单（已交付且填了链接）一起批量同步
+  const taskTargets=cachedTasks.filter(t=>t.status==='done'&&t.task_url).map(t=>({kind:'task',id:t.id,key:'t:'+t.id,task_url:t.task_url,task_kind:t.task_kind,name:t.name}));
+  const fuTargets=cachedFollowUps.filter(f=>f.status==='done'&&f.task_url).map(f=>{
+    const parent=cachedTasks.find(t=>t.id===f.parent_task_id);
+    return {kind:'fu',id:f.id,key:'f:'+f.id,task_url:f.task_url,task_kind:parent?.task_kind||'',name:'[跟单]'+(parent?.name||'')+'·'+f.product};
+  });
+  const targets=[...taskTargets,...fuTargets];
   if(!targets.length){alert('没有已完成且有链接的任务');return;}
   setLoad(true);
   const LIMIT=5;
   const jobs=[];
   const taskAcc=new Map();
-  for(const task of targets){
-    taskAcc.set(task.id,{cost:0,pay:0,hasData:false,daily:{},byUrl:{}});
-    for(const url of parseTaskUrls(task.task_url)){
+  for(const t of targets){
+    taskAcc.set(t.key,{cost:0,pay:0,hasData:false,daily:{},byUrl:{},videoIds:[]});
+    for(const url of parseTaskUrls(t.task_url)){
       const m=url.match(/video-detail\/(\d+)/);
-      if(m)jobs.push({task,videoId:parseInt(m[1])});
+      if(m)jobs.push({target:t,videoId:parseInt(m[1])});
     }
   }
   let ptr=0;
   async function worker(){
     while(ptr<jobs.length){
-      const {task,videoId}=jobs[ptr++];
+      const {target,videoId}=jobs[ptr++];
       try{
-        const fetcher=task.task_kind==='成片'?fetchVideoStatCostZP:fetchVideoStatCost;
+        const fetcher=target.task_kind==='成片'?fetchVideoStatCostZP:fetchVideoStatCost;
         const r=await fetcher(videoId);
-        const a=taskAcc.get(task.id);
+        const a=taskAcc.get(target.key);
         a.cost+=r.statCost;a.pay+=r.payOrderAmount;a.hasData=true;
+        a.videoIds.push(r.vid);
         const vid=r.vid;if(!a.byUrl[vid])a.byUrl[vid]={};
         for(const [date,d] of Object.entries(r.daily)){
           if(!a.daily[date])a.daily[date]={cost:0,pay:0};
@@ -271,13 +356,25 @@ async function syncAllStatCost(){
   }
   await Promise.all(Array.from({length:Math.min(LIMIT,jobs.length)},()=>worker()));
   let ok=0,fail=0;
-  await Promise.allSettled(targets.map(async task=>{
-    const a=taskAcc.get(task.id);
+  await Promise.allSettled(targets.map(async target=>{
+    const a=taskAcc.get(target.key);
     if(!a?.hasData){fail++;return;}
     try{
       const statDateMap=JSON.stringify({daily:a.daily,byUrl:a.byUrl});
-      await sbRpc('task_update',{p_id:task.id,p_fields:{stat_cost:a.cost,pay_amount:a.pay,stat_date_map:statDateMap}});
-      task.stat_cost=a.cost;task.pay_amount=a.pay;task.stat_date_map=statDateMap;ok++;
+      const covers=a.videoIds.length?(await Promise.all(a.videoIds.map(fetchVideoCover))).filter(Boolean):[];
+      const coverUrl=covers.length?JSON.stringify(covers):null;
+      if(target.kind==='fu'){
+        await sbRpc('task_followup_update_stat',{p_id:target.id,p_stat_cost:a.cost,p_pay_amount:a.pay,p_stat_date_map:statDateMap,p_cover_url:coverUrl});
+        const fu=cachedFollowUps.find(f=>f.id===target.id);
+        if(fu){fu.stat_cost=a.cost;fu.pay_amount=a.pay;fu.stat_date_map=statDateMap;if(coverUrl)fu.cover_url=coverUrl;}
+      } else {
+        const patch={stat_cost:a.cost,pay_amount:a.pay,stat_date_map:statDateMap};
+        if(coverUrl)patch.cover_url=coverUrl;
+        await sbRpc('task_update',{p_id:target.id,p_fields:patch});
+        const task=cachedTasks.find(t=>t.id===target.id);
+        if(task)Object.assign(task,patch);
+      }
+      ok++;
     }catch(e){fail++;}
   }));
   opLog('批量同步','stat','','消耗数据',{ok,failed:fail});

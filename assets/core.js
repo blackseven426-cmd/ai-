@@ -37,6 +37,7 @@ let cachedUsers=[];
 let cachedLogs=[];
 let cachedNotifications=[];
 let cachedTeams=[];
+let cachedFollowUps=[];
 let cachedPlatformQuota=64700;
 let cachedQuickTags=['画面不够吸睛','文案稍弱','节奏偏慢','产品呈现不清晰','转化点不明确','无明显问题'];
 let cachedDeepseekKey='';

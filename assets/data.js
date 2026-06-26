@@ -46,14 +46,16 @@ async function loadAll(){
     const isAdmin=currentUser?.role==='admin';
     const safe=p=>p.catch(e=>{console.warn('loadAll partial fail:',e?.message||e);return[];});
     const teamId=getEffectiveTeamId();
-    const [accounts,tasks,users,logs,settings,teams]=await Promise.all([
+    const [accounts,tasks,users,logs,settings,teams,followUps]=await Promise.all([
       safe(sbRpc('account_list',{p_team_id:teamId})),
       safe(sbRpcAll('task_list',{p_team_id:teamId})),
       safe(sbRpc('get_users',{p_team_id:teamId})),
       isAdmin?safe(sbRpc('log_list',{p_limit:100,p_team_id:teamId})):Promise.resolve([]),
       isAdmin?safe(sbRpc('settings_list',{})):Promise.resolve([]),
       currentUser?safe(sbRpc('team_list',{})):Promise.resolve([]),
+      currentUser?safe(sbRpc('task_followup_list_all',{})):Promise.resolve([]),
     ]);
+    cachedFollowUps=Array.isArray(followUps)?followUps:[];
     cachedAccounts=Array.isArray(accounts)?accounts:[];
     cachedUsers=Array.isArray(users)?users:[];
     cachedTeams=Array.isArray(teams)?teams:[];

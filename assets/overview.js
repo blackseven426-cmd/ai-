@@ -82,7 +82,7 @@ function applyBoardFilters(list){
   return list;
 }
 function updatePipeCounts(){
-  const scoped=applyBoardFilters(filterTasksBase(cachedTasks));
+  const scoped=applyBoardFilters(filterTasksBase(tasksWithFollowUps()));
   const unassigned=scoped.filter(t=>t.status==='pending'&&!t.assignee);
   const readyto=scoped.filter(t=>t.status==='pending'&&t.assignee);
   const p=unassigned.reduce((s,t)=>s+taskQty(t),0);
@@ -550,19 +550,30 @@ function autoFillNewTaskAssignee(){
 // ════════════════════════════════════════════════════════════════
 // §8  ACTIVITY FEED  —  动态流
 // ════════════════════════════════════════════════════════════════
-function renderActivityFeed(){
-  const feed=document.getElementById('activity-feed');
-  const summary=document.getElementById('activity-summary');
-  if(!feed&&!summary)return;
-  if(!cachedLogs.length){
-    if(summary)summary.textContent='暂无动态';
-    if(feed)feed.innerHTML='<div class="act-item"><div style="padding:8px;color:var(--t3);font-size:13px">暂无动态</div></div>';
-    return;
-  }
-  const latest=cachedLogs[0];
-  const latestIsD=latest.type==='扣除';
-  if(summary)summary.textContent=`${fmtTime(new Date(latest.created_at))} · 「${latest.name}」${latest.type} ${latestIsD?'-':'+'}${latest.delta.toLocaleString()} 积分`;
-  if(feed)feed.innerHTML=cachedLogs.slice(0,3).map(log=>{
+function _buildActivityEvents(){
+  // 积分日志事件
+  const events=cachedLogs.map(log=>({
+    kind:'log',
+    at:log.created_at,
+    log,
+  }));
+  // 跟单事件：创建 + 已交付
+  cachedFollowUps.forEach(fu=>{
+    if(fu.status==='cancelled')return;
+    const parent=cachedTasks.find(t=>t.id===fu.parent_task_id);
+    const orderer=followUpOrdererUser(fu);
+    const assignee=parent?.assignee;
+    events.push({kind:'fu_create',at:fu.created_at,fu,parent,orderer,assignee});
+    if(fu.status==='done'&&fu.done_at){
+      events.push({kind:'fu_done',at:fu.done_at,fu,parent,orderer,assignee});
+    }
+  });
+  events.sort((a,b)=>new Date(b.at)-new Date(a.at));
+  return events;
+}
+function _renderActivityEvent(ev){
+  if(ev.kind==='log'){
+    const log=ev.log;
     const isD=log.type==='扣除';
     const ic=isD?'var(--red-bg)':'var(--green-bg)';
     const it=isD?'var(--red)':'var(--green)';
@@ -573,7 +584,49 @@ function renderActivityFeed(){
         <div class="act-time">${fmtTime(new Date(log.created_at))}${log.note?' · '+esc(log.note):''}</div>
       </div>
     </div>`;
-  }).join('');
+  }
+  if(ev.kind==='fu_create'){
+    return `<div class="act-item">
+      <div class="act-icon" style="background:var(--blue-bg);color:var(--blue)">+1</div>
+      <div>
+        <div class="act-text"><strong>${esc(ev.orderer?.display_name||'编导')}</strong> 跟单了《${esc(ev.parent?.name||'—')}》：<strong style="color:var(--blue)">${esc(ev.fu.product)}</strong></div>
+        <div class="act-time">${fmtTime(new Date(ev.at))} · 跟单创建</div>
+      </div>
+    </div>`;
+  }
+  if(ev.kind==='fu_done'){
+    return `<div class="act-item">
+      <div class="act-icon" style="background:var(--green-bg);color:var(--green)">✓</div>
+      <div>
+        <div class="act-text"><strong>${esc(ev.assignee?.display_name||'制作')}</strong> 交付《${esc(ev.parent?.name||'—')}》的跟单产品 <strong style="color:var(--green)">${esc(ev.fu.product)}</strong></div>
+        <div class="act-time">${fmtTime(new Date(ev.at))} · 跟单交付${ev.fu.credit_cost?' · -'+ev.fu.credit_cost+' 积分':''}</div>
+      </div>
+    </div>`;
+  }
+  return '';
+}
+function renderActivityFeed(){
+  const feed=document.getElementById('activity-feed');
+  const summary=document.getElementById('activity-summary');
+  if(!feed&&!summary)return;
+  const events=_buildActivityEvents();
+  if(!events.length){
+    if(summary)summary.textContent='暂无动态';
+    if(feed)feed.innerHTML='<div class="act-item"><div style="padding:8px;color:var(--t3);font-size:13px">暂无动态</div></div>';
+    return;
+  }
+  const latest=events[0];
+  if(summary){
+    if(latest.kind==='log'){
+      const isD=latest.log.type==='扣除';
+      summary.textContent=`${fmtTime(new Date(latest.at))} · 「${latest.log.name}」${latest.log.type} ${isD?'-':'+'}${latest.log.delta.toLocaleString()} 积分`;
+    } else if(latest.kind==='fu_create'){
+      summary.textContent=`${fmtTime(new Date(latest.at))} · ${latest.orderer?.display_name||'编导'} 跟单 ${latest.fu.product}`;
+    } else if(latest.kind==='fu_done'){
+      summary.textContent=`${fmtTime(new Date(latest.at))} · 跟单交付 ${latest.fu.product}`;
+    }
+  }
+  if(feed)feed.innerHTML=events.slice(0,3).map(_renderActivityEvent).join('');
 }
 
 // ════════════════════════════════════════════════════════════════

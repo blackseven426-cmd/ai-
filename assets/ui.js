@@ -145,4 +145,3 @@ function setMobileTab(idx){
 // Sidebar collapse legacy (top-nav redesign no longer collapsible) — clear stale state
 localStorage.removeItem('sb-col');
 document.body.classList.remove('sidebar-collapsed');
-const _hdr=document.querySelector('header');if(_hdr)_hdr.classList.remove('collapsed');

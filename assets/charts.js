@@ -146,8 +146,9 @@ function updateStatusOverview(list){
 
 function renderOverviewPanels(){
   const today=dateKey(new Date());
-  // 渠道过滤：与看板 chip 联动
-  const _chSrc=channelFilter?cachedTasks.filter(t=>(t.channel||'douyin')===channelFilter):cachedTasks;
+  // 渠道过滤：与看板 chip 联动；合并跟单子单一起进入总览统计
+  const _allWithFu=tasksWithFollowUps();
+  const _chSrc=channelFilter?_allWithFu.filter(t=>(t.channel||'douyin')===channelFilter):_allWithFu;
   const done=_chSrc.filter(t=>t.status==='done');
   const overdue=_chSrc.filter(t=>t.status!=='done'&&t.due_date&&t.due_date<today);
   const inprogressStale=_chSrc.filter(t=>{
@@ -173,7 +174,9 @@ function renderOverviewPanels(){
     </div>`).join('');
   }
 
-  const doneSorted=[...done].sort((a,b)=>new Date(b.completed_at||b.updated_at||b.created_at||0)-new Date(a.completed_at||a.updated_at||a.created_at||0));
+  // 跟单 done 子单已经在 _chSrc 里（tasksWithFollowUps），给跟单条目加 [跟单] 前缀方便区分
+  const doneSorted=[...done].sort((a,b)=>new Date(b.completed_at||b.updated_at||b.created_at||0)-new Date(a.completed_at||a.updated_at||a.created_at||0))
+    .map(t=>t._isFollowUp?{...t,name:'[跟单] '+t.name+' · '+t.product}:t);
   const recentBox=document.getElementById('overview-recent-list');
   if(recentBox){
     if(!doneSorted.length){
@@ -182,7 +185,11 @@ function renderOverviewPanels(){
       recentBox.innerHTML=doneSorted.slice(0,5).map(t=>{
         const urls=parseTaskUrls(t.task_url);
         const url=urls[0]||'';
-        const thumb=t.attachment_type==='image'&&t.attachment_url?`<img class="ov-recent-thumb" src="${esc(t.attachment_url)}" alt="">`:`<div class="ov-recent-thumb"></div>`;
+        let thumb;
+        if(t.attachment_type==='image'&&t.attachment_url)thumb=`<img class="ov-recent-thumb" src="${esc(t.attachment_url)}" alt="">`;
+        else if(t.attachment_type==='video'&&t.attachment_url)thumb=`<div class="ov-recent-thumb ov-thumb-video"><video src="${esc(t.attachment_url)}" preload="metadata" muted playsinline></video></div>`;
+        else if((t.notes||'').trim())thumb=`<div class="ov-recent-thumb ov-thumb-notes">${esc(t.notes.trim())}</div>`;
+        else thumb=`<div class="ov-recent-thumb"></div>`;
         return `<div class="ov-recent ${OVERVIEW_ARCHIVE_COVER_ENABLED?'':'cover-off'}">
           ${OVERVIEW_ARCHIVE_COVER_ENABLED?thumb:''}
           <div><h4>${esc(taskBoardTitle(t))}</h4><p>平台：${esc(PF[t.platform]||t.platform||'未填写')}<br>上传人：${esc(t.assignee?.display_name||'未分配')}</p>${url?`<a href="${esc(url)}" target="_blank" rel="noopener">${esc(url)}</a>`:''}</div>
@@ -200,7 +207,11 @@ function renderOverviewPanels(){
       body.innerHTML=doneSorted.slice(0,8).map(t=>{
         const urls=parseTaskUrls(t.task_url);
         const url=urls[0]||'';
-        const thumb=t.attachment_type==='image'&&t.attachment_url?`<img class="ov-archive-thumb" src="${esc(t.attachment_url)}" alt="">`:`<span class="ov-archive-thumb"></span>`;
+        let thumb;
+        if(t.attachment_type==='image'&&t.attachment_url)thumb=`<img class="ov-archive-thumb" src="${esc(t.attachment_url)}" alt="">`;
+        else if(t.attachment_type==='video'&&t.attachment_url)thumb=`<span class="ov-archive-thumb ov-thumb-video"><video src="${esc(t.attachment_url)}" preload="metadata" muted playsinline></video></span>`;
+        else if((t.notes||'').trim())thumb=`<span class="ov-archive-thumb ov-thumb-notes">${esc(t.notes.trim().slice(0,12))}</span>`;
+        else thumb=`<span class="ov-archive-thumb"></span>`;
         const creditCost=taskCreditCostFromLogs(t);
         return `<tr>
           <td class="${OVERVIEW_ARCHIVE_COVER_ENABLED?'':'ov-cover-disabled'}">${OVERVIEW_ARCHIVE_COVER_ENABLED?thumb:''}</td>
@@ -224,8 +235,8 @@ function renderOverviewPanels(){
 
 function updateMemberCostTable(){
   const mcf=chartDateFilters.memberCost;
-  // 按截止日期过滤（与看板一致），统计完成任务
-  const done=filterTasksBase(cachedTasks).filter(t=>
+  // 按截止日期过滤（与看板一致），统计完成任务（含跟单子单）
+  const done=filterTasksBase(tasksWithFollowUps()).filter(t=>
     t.status==='done'&&dueDateMatches(t.due_date,mcf.range,mcf.start,mcf.end)
   );
   const byMember={};
@@ -348,7 +359,7 @@ function trendBucketKey(dateStr,dim){
 function trendBucketLabel(key,dim){return dim==='month'?key.slice(2):key.slice(5);}
 function buildTrendData(){
   const dim=trendDim,costByDay={},madeByDay={},madeZp={},madeSc={};
-  cachedTasks.filter(t=>(!adminKindFilter||t.task_kind===adminKindFilter)&&(!channelFilter||(t.channel||'douyin')===channelFilter)).forEach(t=>{
+  tasksWithFollowUps().filter(t=>(!adminKindFilter||t.task_kind===adminKindFilter)&&(!channelFilter||(t.channel||'douyin')===channelFilter)).forEach(t=>{
     if(t.status!=='done')return;
     if(t.due_date){
       const k=t.due_date.slice(0,10);

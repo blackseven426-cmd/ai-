@@ -1,4 +1,3 @@
-// ════════════════════════════════════════════════════════════════
 // §11 TASK DETAIL  —  任务详情弹窗
 // ════════════════════════════════════════════════════════════════
 function openTaskDetail(id){
@@ -147,6 +146,7 @@ function _buildTaskDetailHtml(task){
         <span id="td-roi" class="td-stat-val" style="color:var(--blue)">${_taskRoi??'—'}</span>
       </div>
       ${_hasUrls?`<button onclick="syncStatCost(${id})" style="margin-left:4px;padding:5px 12px;border-radius:8px;border:none;background:var(--orange-bg);color:var(--orange);font-size:12px;font-weight:600;cursor:pointer;font-family:inherit">同步</button>`:''}
+      <button onclick="editTaskCover(${id})" style="padding:5px 12px;border-radius:8px;border:none;background:var(--blue-bg);color:var(--blue);font-size:12px;font-weight:600;cursor:pointer;font-family:inherit" title="手填封面 URL（图片或视频）">封面</button>
       <span id="sync-err" style="font-size:12px;color:var(--red)"></span>
     </div>
     ${_multiUrl?`<div style="margin-top:10px">
@@ -212,9 +212,13 @@ function _buildTaskDetailHtml(task){
     <div style="display:flex;align-items:center;gap:8px"><span style="font-size:12px;color:var(--t2)">积分消耗</span><span style="font-size:15px;font-weight:800;color:var(--red)">-${task.credit_cost.toLocaleString()}</span></div>
   </div>`:'';
 
+  const canFollowUp=currentUser?.role==='editor'&&task.status!=='done';
+  const followUpBtnHtml=canFollowUp?`<button class="td-followup-btn" onclick="openFollowUpModal(${id})" title="编导跟单：为其他产品复用本任务的参考素材和脚本">+1 跟单</button>`:'';
+  const _fuCnt=followUpsOf(id).length;
+  const titleFuBadge=_fuCnt>0?`<span class="td-fu-indicator" title="${_fuCnt} 条跟单">跟单×${_fuCnt}</span>`:'';
   return `
     <div class="td-section td-first">
-      <div class="td-title"${canEdit?` ondblclick="renameTaskTitle(${id},this)" title="双击改名" style="cursor:text"`:''}>${esc(task.name)}</div>
+      <div class="td-title-row"><div class="td-title"${canEdit?` ondblclick="renameTaskTitle(${id},this)" title="双击改名" style="cursor:text"`:''}>${esc(task.name)}</div>${titleFuBadge}${followUpBtnHtml}</div>
       <div class="td-meta">${metaParts.map(esc).join(' · ')}${dueHtml?' · '+dueHtml:''}</div>
       <div class="td-meta-row">${channelBadge}${diffBadge}${kindBadge}${prodBadge}${matBadge}${qtyControlHtml}</div>
       ${taskAttachmentHtml(task)}
@@ -231,6 +235,7 @@ function _buildTaskDetailHtml(task){
       <div class="td-section-title">备注 / 脚本<span class="td-save-hint" id="td-notes-hint"></span></div>
       ${notesSection}
     </div>
+    ${_renderFollowUpsSection(task)}
     ${urlSectionHtml}
     ${creditSection}
     ${statCostSection}
@@ -780,3 +785,4 @@ async function deleteTask(id){
   renderAll();
 }
 
+// ════════════════════════════════════════════════════════════════
