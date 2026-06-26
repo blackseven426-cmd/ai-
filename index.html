@@ -936,25 +936,6 @@
   </div>
 </div>
 
-<!-- Follow-Up (+1 跟单) Modal -->
-<div class="overlay" id="follow-up-overlay" onclick="if(event.target===this)closeFollowUpModal()">
-  <div class="modal" style="max-width:480px">
-    <div class="modal-title">+1 跟单</div>
-    <div id="fu-parent-info" style="font-size:12px;color:var(--t3);margin-bottom:12px;padding:8px 10px;background:var(--bg3);border-radius:6px"></div>
-    <div class="fg">
-      <label class="fl">跟单产品（可多选，已排除原单产品）*</label>
-      <div id="fu-product-list" style="display:flex;flex-direction:column;gap:6px;max-height:240px;overflow-y:auto;padding:8px;background:var(--bg3);border-radius:8px"></div>
-    </div>
-    <div class="fg"><label class="fl">截止日期 *</label><input class="fi" type="date" id="fu-due"></div>
-    <div class="fg"><label class="fl">备注 / 脚本（可选）</label><textarea class="fi" id="fu-notes" rows="3" placeholder="留空则继承原单备注" style="min-height:60px;resize:vertical;font-size:12px;line-height:1.6"></textarea></div>
-    <div class="err-msg" id="fu-err"></div>
-    <div class="modal-row">
-      <button class="btn-sec" onclick="closeFollowUpModal()">取消</button>
-      <button class="btn-p" style="flex:1;margin-top:0" onclick="submitFollowUp()">确认跟单</button>
-    </div>
-  </div>
-</div>
-
 <!-- Auto Assign Modal -->
 <div class="overlay" id="auto-assign-overlay" onclick="if(event.target===this)closeAutoAssignPanel()">
   <div class="modal modal-wide" style="max-width:780px">
@@ -1061,6 +1042,16 @@
 </div>
 
 <!-- ===== JAVASCRIPT ===== -->
-<script src="assets/app.js?v=redesign-topnav-fix6"></script>
+<script src="assets/core.js"></script>
+<script src="assets/data.js"></script>
+<script src="assets/overview.js"></script>
+<script src="assets/tasks.js"></script>
+<script src="assets/task-detail.js"></script>
+<script src="assets/finance.js"></script>
+<script src="assets/admin.js"></script>
+<script src="assets/charts.js"></script>
+<script src="assets/analytics.js"></script>
+<script src="assets/prompts.js"></script>
+<script src="assets/ui.js"></script>
 </body>
 </html>
