@@ -130,6 +130,25 @@ html[data-theme=light] .btn-login{color:#41523b}
 header .icon-btn{width:32px;height:32px;border-radius:8px}
 .icon-btn:hover{background:var(--bg4);color:var(--t1);border-color:var(--sep)}
 .team-switch{display:none;flex-wrap:nowrap;align-items:center;gap:2px;padding:3px;background:var(--bg3);border:1px solid var(--sep2);border-radius:8px;width:auto;box-sizing:border-box}
+#three-bg{position:fixed;inset:0;z-index:110;pointer-events:none;transition:opacity .5s}
+body:not(.guest-veil) #three-bg{display:none}
+body.guest-veil.three-intro .guest-veil-card{display:none}
+body.guest-veil.three-intro #three-bg{pointer-events:auto}
+body.guest-veil.three-intro .main{filter:blur(24px) saturate(.5)}
+body.guest-veil.three-intro header{opacity:.15;pointer-events:none;transition:opacity .4s}
+body.guest-veil.three-intro #mobile-topbar{opacity:.15;pointer-events:none}
+#three-hint{position:fixed;bottom:10%;left:50%;transform:translateX(-50%);z-index:115;font-size:13px;font-weight:600;letter-spacing:.05em;color:var(--blue,#4F8EF7);pointer-events:none;animation:threeHintPulse 2s ease-in-out infinite}
+@keyframes threeHintPulse{0%,100%{opacity:.3}50%{opacity:.8}}
+#three-login{position:fixed;top:50%;left:50%;transform:translate(-50%,-50%) scale(.92);z-index:130;width:300px;padding:32px 28px 24px;background:rgba(255,255,255,.88);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);border:1px solid rgba(79,142,247,.15);border-radius:18px;box-shadow:0 24px 60px rgba(0,0,0,.15);opacity:0;transition:opacity .35s,transform .35s}
+#three-login.show{opacity:1;transform:translate(-50%,-50%) scale(1)}
+html[data-theme=dark] #three-login{background:rgba(20,24,32,.85);border-color:rgba(126,182,255,.12);box-shadow:0 24px 60px rgba(0,0,0,.45)}
+.tl-title{font-size:18px;font-weight:700;color:var(--t1);text-align:center;margin-bottom:20px;letter-spacing:-.01em}
+#three-login input{display:block;width:100%;box-sizing:border-box;padding:10px 14px;margin-bottom:12px;border:1px solid var(--sep2,#e0e0e0);border-radius:10px;font-size:14px;font-family:inherit;background:var(--bg2,#f8f8fa);color:var(--t1);outline:none;transition:border-color .2s}
+#three-login input:focus{border-color:var(--blue,#4F8EF7)}
+.tl-err{font-size:12px;color:var(--red,#F05656);text-align:center;min-height:18px;margin-bottom:6px}
+#tl-btn{display:block;width:100%;padding:10px;border:none;border-radius:10px;background:var(--blue,#4F8EF7);color:#fff;font-size:15px;font-weight:700;font-family:inherit;cursor:pointer;letter-spacing:.08em;transition:opacity .15s}
+#tl-btn:hover{opacity:.88}
+#tl-btn:disabled{opacity:.5;cursor:default}
 body.guest-veil .main{filter:blur(10px);pointer-events:none;user-select:none;transition:filter .3s}
 body.guest-veil .mobile-bottomnav,body.guest-veil #mobile-bottomnav{filter:blur(6px);pointer-events:none}
 .guest-veil-card{display:none;position:fixed;top:50%;left:calc(50% + 120px);transform:translate(-50%,-50%);z-index:120;background:var(--bg1);border:1px solid var(--sep);border-radius:18px;padding:32px 40px 28px;box-shadow:0 24px 60px rgba(0,0,0,.25);text-align:center;min-width:280px;max-width:340px;animation:gvcFadeIn .35s ease}

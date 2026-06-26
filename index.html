@@ -11,10 +11,12 @@
 <script>(function(){const t=localStorage.getItem('wb-theme')||'light';document.documentElement.setAttribute('data-theme',t);})()</script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/cos-js-sdk-v5/dist/cos-js-sdk-v5.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
 <!-- ===== CSS ===== -->
 <link rel="stylesheet" href="assets/app.css?v=redesign-topnav-fix6">
 </head>
 <body>
+<canvas id="three-bg"></canvas>
 <div id="toast"></div>
 <div id="loading-bar"></div>
 <div id="import-progress" style="display:none;position:fixed;top:14px;right:72px;z-index:9999;background:var(--blue);color:#fff;border-radius:20px;padding:5px 14px;font-size:12px;font-weight:700;box-shadow:0 4px 14px rgba(79,142,247,.35);cursor:default;white-space:nowrap"></div>
@@ -1053,5 +1055,6 @@
 <script src="assets/analytics.js"></script>
 <script src="assets/prompts.js"></script>
 <script src="assets/ui.js"></script>
+<script src="assets/three-bg.js"></script>
 </body>
 </html>
