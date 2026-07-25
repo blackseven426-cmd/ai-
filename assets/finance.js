@@ -167,7 +167,7 @@ async function fetchVideoStatCost(videoId){
   if(!token)throw new Error('NO_TOKEN');
   const todayStr=dateKey(new Date());
   const body=new URLSearchParams({type:1,videoId,startDate:'2020-01-01',endDate:todayStr});
-  const res=await fetch('https://ygj-api.chicmax.net/api/video-material-relation/query-video-material-relation-report',{
+  const res=await fetch('https://ygj-api-cp.sucaicloud.com/api/video-material-relation/query-video-material-relation-report',{
     method:'POST',
     headers:{'Content-Type':'application/x-www-form-urlencoded','token':token},
     body:body.toString(),
