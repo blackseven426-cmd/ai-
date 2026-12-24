@@ -45,8 +45,27 @@ const SB_URL='https://fbnlqvhavihntmxtvxdh.supabase.co';
 const SB_KEY='sb_publishable_iCBVoZXLihRGngzNd-k5fw_kK4D-VYM';
 const COS_BUCKET='kans-5-team-1436158907';
 const COS_REGION='ap-shanghai';
-const COS_SECRET_ID='';
-const COS_SECRET_KEY='';
+// COS credentials must not be committed. Provide them at runtime via
+// window.__COS_CONFIG__ = {secretId, secretKey} or localStorage keys
+// cos-secret-id / cos-secret-key.
+function readCosCredential(configKey, storageKey){
+  try{
+    const cfg=window.__COS_CONFIG__||{};
+    const fromCfg=String(cfg[configKey]||'').trim();
+    if(fromCfg)return fromCfg;
+  }catch(e){}
+  try{
+    const fromLs=String(localStorage.getItem(storageKey)||'').trim();
+    if(fromLs)return fromLs;
+  }catch(e){}
+  return '';
+}
+function getCosCredentials(){
+  return {
+    secretId:readCosCredential('secretId','cos-secret-id'),
+    secretKey:readCosCredential('secretKey','cos-secret-key')
+  };
+}
 const PF={jiemeng:'即梦',tapnow:'tapnow',cloud:'云管家'};
 // 渠道（抖音 / 视频号）字典
 const CHANNEL={douyin:'抖音',wechat:'视频号'};
@@ -167,7 +186,12 @@ async function sbRpcAll(fn,body={}){
 function opLog(action,targetType,targetId,targetName,detail){
   sbRpc('op_log_create',{p_action:action,p_target_type:targetType||null,p_target_id:String(targetId||''),p_target_name:targetName||'',p_detail:detail||{}}).catch(()=>{});
 }
-function getCOS(){if(!_cosClient)_cosClient=new COS({SecretId:COS_SECRET_ID,SecretKey:COS_SECRET_KEY});return _cosClient;}
+function getCOS(){
+  const {secretId,secretKey}=getCosCredentials();
+  if(!secretId||!secretKey)throw new Error('未配置 COS 凭证');
+  if(!_cosClient)_cosClient=new COS({SecretId:secretId,SecretKey:secretKey});
+  return _cosClient;
+}
 async function uploadCOSFile(path,file,onProgress){
   return new Promise((resolve,reject)=>{
     getCOS().putObject({Bucket:COS_BUCKET,Region:COS_REGION,Key:path,Body:file,onProgress:onProgress||null},
@@ -2457,8 +2481,10 @@ async function deleteTask(id){
   const name=task?.name||'这个任务';
   if(!confirm('确定删除「'+name+'」？已产生的积分日志不会回滚。'))return;
   if(task?.attachment_url&&task.attachment_url.includes('.cos.')){
-    const key=task.attachment_url.replace(/^https?:\/\/[^/]+\//,'');
-    getCOS().deleteObject({Bucket:COS_BUCKET,Region:COS_REGION,Key:key},()=>{});
+    try{
+      const key=task.attachment_url.replace(/^https?:\/\/[^/]+\//,'');
+      getCOS().deleteObject({Bucket:COS_BUCKET,Region:COS_REGION,Key:key},()=>{});
+    }catch(e){}
   }
   await sbRpc('task_delete',{p_id:id});
   opLog('删除任务','task',String(id),name);

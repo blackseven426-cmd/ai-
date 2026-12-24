@@ -33,6 +33,15 @@ CHANGELOG.md        版本变更记录
 
 `assets/app.js` 顶部有完整 section 目录（§0 ~ §32），用 `grep '// §'` 可定位。
 
+腾讯云 COS 的 SecretId / SecretKey 不写入仓库。上传附件前，在浏览器控制台设置：
+
+```js
+localStorage.setItem('cos-secret-id', '<SecretId>');
+localStorage.setItem('cos-secret-key', '<SecretKey>');
+```
+
+或在页面加载前注入 `window.__COS_CONFIG__ = { secretId, secretKey }`。
+
 ## 功能模块（按 section 分组）
 
 | 分组 | section | 作用 |
